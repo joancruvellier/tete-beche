@@ -34,13 +34,13 @@ function souffle(f0, f1, d, { v = 0.3, a = 0.002, q = 1, type = 'bandpass', t = 
 }
 function sortie(g, pan, bus) { if (pan && ctx.createStereoPanner) { const p = ctx.createStereoPanner(); p.pan.value = pan; g.connect(p); p.connect(bus || busFx); } else g.connect(bus || busFx); }
 
-const TIMBRE = { bombarde: [150, 'triangle'], psyche: [1250, 'sine'], ruche: [330, 'sawtooth'], sourdine: [900, 'triangle'], carambole: [620, 'sine'], revenante: [420, 'sawtooth'], belier: [190, 'square'], bluff: [760, 'square'] };
+const TIMBRE = { caldeira: [130, 'triangle'], dard: [1250, 'sine'], phalene: [560, 'triangle'], couveuse: [820, 'triangle'], roc: [300, 'square'], faucheur: [420, 'sawtooth'], enclume: [180, 'square'], chimere: [690, 'sine'] };
 const GAMME = [0, 3, 5, 7, 10, 12, 15, 17, 19, 22, 24];
 const note = (n, base = 220) => base * 2 ** (n / 12);
 
 export const S = {
   tir(p, c = 0) {
-    const [f, type] = TIMBRE[p] || TIMBRE.psyche, v = 0.26 + c * 0.22;
+    const [f, type] = TIMBRE[p] || TIMBRE.dard, v = 0.26 + c * 0.22;
     osc(f * (1.7 - c * 0.5), f * 0.55, 0.09 + c * 0.16, { type, v });
     souffle(2600 - c * 1500, 500, 0.06 + c * 0.15, { v: 0.24 + c * 0.26 });
     if (c > 0.3) osc(120, 42, 0.26, { v: 0.4 * c });
@@ -67,12 +67,12 @@ export const S = {
   interrompu() { osc(700, 120, 0.18, { type: 'sawtooth', v: 0.2 }); },
   vide() { osc(220, 180, 0.04, { type: 'square', v: 0.07 }); },
   entre() { souffle(1200, 2400, 0.05, { v: 0.05 }); },
-  explose(l) { souffle(1400, 90, l ? 0.5 : 0.3, { v: l ? 0.55 : 0.36, type: 'lowpass' }); osc(l ? 110 : 150, 30, l ? 0.5 : 0.28, { v: l ? 0.75 : 0.45 }); },
   bip() { osc(1800, 1800, 0.045, { type: 'square', v: 0.13 }); osc(1800, 1800, 0.045, { type: 'square', v: 0.13, t: 0.08 }); },
-  pose() { osc(300, 520, 0.06, { type: 'square', v: 0.08 }); },
-  special() { osc(330, 990, 0.16, { type: 'sawtooth', v: 0.15 }); osc(495, 1480, 0.16, { type: 'triangle', v: 0.14, t: 0.04 }); },
-  ultime(moi) { const b = moi ? 220 : 165; [0, 7, 12, 16].forEach((n, i) => osc(note(n, b), note(n, b) * 1.01, 0.5, { type: 'sawtooth', v: 0.13, t: i * 0.05 })); souffle(300, 5000, 0.4, { v: 0.25, a: 0.25 }); osc(90, 34, 0.7, { v: 0.6 }); },
-  jauge() { [0, 5, 12].forEach((n, i) => osc(note(n, 660), note(n, 660), 0.12, { type: 'triangle', v: 0.14, t: i * 0.06 })); },
+  pression() { [0, 7, 12].forEach((n, i) => osc(note(n, 165), note(n, 165) * 1.01, 0.5, { type: 'sawtooth', v: 0.13, t: i * 0.05 })); osc(90, 34, 0.7, { v: 0.5 }); },
+  balle(k) { osc(260 + k * 120, 90, 0.1 + k * 0.12, { type: 'triangle', v: 0.35 + k * 0.35 }); souffle(2400, 500, 0.05 + k * 0.05, { v: 0.2 + k * 0.25 }); },
+  passe() { osc(420, 640, 0.09, { type: 'triangle', v: 0.14 }); },
+  but(moi) { [0, 7, 12, moi ? 16 : 6].forEach((n, i) => osc(note(moi ? n : -n, 330), note(moi ? n : -n, 330), 0.24, { type: 'square', v: 0.14, t: i * 0.07 })); souffle(2600, 80, 0.7, { v: 0.5, type: 'lowpass' }); osc(90, 26, 0.7, { v: 0.8 }); },
+  pret() { [0, 5, 12].forEach((n, i) => osc(note(n, 660), note(n, 660), 0.12, { type: 'triangle', v: 0.14, t: i * 0.06 })); },
   fatal() { osc(2400, 90, 0.55, { type: 'sawtooth', v: 0.2 }); souffle(6000, 200, 0.6, { v: 0.5, q: 0.5 }); osc(60, 24, 0.9, { v: 0.9, type: 'triangle' }); },
   ko(moi) { osc(moi ? 520 : 780, 40, 0.75, { type: 'square', v: 0.2 }); souffle(3000, 60, 0.9, { v: 0.6, type: 'lowpass' }); osc(80, 22, 0.9, { v: 0.95 }); if (!moi) [0, 7, 12, 19].forEach((n, i) => osc(note(n, 440), note(n, 440), 0.18, { type: 'triangle', v: 0.17, t: 0.12 + i * 0.07 })); },
   retour() { osc(300, 900, 0.22, { type: 'triangle', v: 0.16 }); },
@@ -127,7 +127,7 @@ function joue(p, t) {
 // Contrôle hors écoute : rend chaque son et renvoie son niveau de crête.
 export async function controle() {
   const garde = [ctx, maitre, busFx, busMus, bruit], r = {};
-  const essais = { ...Object.fromEntries(ORDRE.map((p) => [`tir ${p}`, () => S.tir(p, 0.5)])), touche: () => S.touche(20, true), contre: () => S.contre(3), brise: () => S.brise(), fatal: () => S.fatal(), ko: () => S.ko(false), ultime: () => S.ultime(true), musique: () => { for (let i = 0; i < 12; i++) joue(i, i * 0.12); } };
+  const essais = { ...Object.fromEntries(ORDRE.map((p) => [`tir ${p}`, () => S.tir(p, 0.5)])), touche: () => S.touche(20, true), contre: () => S.contre(3), brise: () => S.brise(), fatal: () => S.fatal(), balle: () => S.balle(1), but: () => S.but(true), ko: () => S.ko(false), musique: () => { for (let i = 0; i < 12; i++) joue(i, i * 0.12); } };
   for (const [n, f] of Object.entries(essais)) {
     ctx = new OfflineAudioContext(1, 44100 * 1.6, 44100); monte(ctx); f();
     const b = (await ctx.startRendering()).getChannelData(0); let m = 0; for (const x of b) m = Math.max(m, Math.abs(x)); r[n] = +m.toFixed(2);

@@ -1,5 +1,5 @@
 // Commandes : inclinaison + un pouce ; repli clavier/souris, ou manette tactile.
-import { clamp, SEUIL_CHARGE } from './const.js';
+import { clamp } from './const.js';
 
 const lit = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } };
 const ecrit = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* navigation privée */ } };
@@ -124,10 +124,8 @@ export class Commandes {
     const dx = e.clientX - p.pts[0][1], dy = e.clientY - p.pts[0][2];
     if (Math.hypot(dx, dy) < GLISSE) return;
     p.fini = true;
-    const tenu = p.pts[0][0] - p.t > SEUIL_CHARGE * 1000 - 30;
-    if (Math.abs(dx) > Math.abs(dy)) this.geste('contre', Math.sign(dx));
-    else if (dy < 0) this.geste(tenu ? 'ultime' : 'special');
-    else this.geste(tenu ? 'annule' : 'esquive');
+    // sur le côté : contre ; vers le haut ou le bas : esquive
+    if (Math.abs(dx) > Math.abs(dy)) this.geste('contre', Math.sign(dx)); else this.geste('esquive');
   }
   haut(e, annule) {
     if (this.stick?.id === e.pointerId) { this.stick = null; return; }
@@ -144,10 +142,7 @@ export class Commandes {
     if (!bas) return;
     const cote = touches.has('ArrowLeft') || touches.has('KeyA') ? -1 : touches.has('ArrowRight') || touches.has('KeyD') ? 1 : 0;
     if (c === 'KeyF' || c === 'KeyJ') this.geste('contre', cote);
-    if (c === 'KeyE' || c === 'KeyK') this.geste('special');
     if (c === 'ShiftLeft' || c === 'ShiftRight' || c === 'KeyL') this.geste('esquive');
-    if (c === 'KeyR' || c === 'KeyI') this.geste('ultime');
-    if (c === 'KeyC') this.geste('annule');
   }
   axes() {
     const g = (a, b) => touches.has(a) || touches.has(b);

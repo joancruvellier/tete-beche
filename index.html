@@ -3,9 +3,9 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
-<title>TÊTE-BÊCHE</title>
-<meta name="description" content="Duel entre deux téléphones face à face.">
-<meta name="theme-color" content="#101014">
+<title>Kai Smash</title>
+<meta name="description" content="Duel de kaiju, seul ou entre deux téléphones face à face.">
+<meta name="theme-color" content="#0b0b0f">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -18,10 +18,11 @@
 
 <main id="ecrans">
   <section id="accueil" class="ecran">
-    <div class="moitie haut" aria-hidden="true"><div class="logo" data-g="bêche"></div></div>
+    <div class="moitie haut" aria-hidden="true"><div id="visiteur"></div><div class="logo" data-g="kai"></div></div>
     <div class="moitie bas">
-      <h1 class="logo" data-g="tête"></h1>
+      <h1 class="logo" aria-label="Kai Smash" data-g="smash"></h1>
       <nav>
+        <fieldset class="bascule" aria-label="Mode de jeu"><label><input type="radio" name="type" value="duel"><span>Duel</span></label><label><input type="radio" name="type" value="balle"><span>Balle</span></label></fieldset>
         <button class="gros" data-va="choix-ia">Contre l’IA</button>
         <button class="gros" data-va="salon">À deux téléphones</button>
         <div class="rang"><button data-va="aide">Comment jouer</button><button data-va="reglages">Réglages</button></div>
@@ -30,19 +31,21 @@
   </section>
 
   <section id="choix" class="ecran">
-    <header><button class="retour" data-retour aria-label="Retour">←</button><h2 data-g="ton perso"></h2></header>
+    <header><button class="retour" data-retour aria-label="Retour">←</button><h2 data-g="ton kaiju"></h2></header>
     <div class="defile">
-      <div class="fiche"><canvas class="grande"></canvas><div class="qui"><div class="nom"></div><p class="role"></p><p class="accroche"></p><dl class="jauges"></dl></div></div>
-      <div class="coups"></div>
+      <canvas class="grande"></canvas>
+      <div class="nom"></div>
+      <p class="role"></p>
+      <dl class="coups"></dl>
     </div>
-    <div class="grille" id="grille-perso" role="radiogroup" aria-label="Personnages"></div>
+    <div class="grille" id="grille-perso" role="radiogroup" aria-label="Kaiju"></div>
     <footer><p class="note" id="note-choix"></p><button class="gros" id="valide-perso">Choisir</button></footer>
   </section>
 
   <section id="adversaire" class="ecran">
     <header><button class="retour" data-retour aria-label="Retour">←</button><h2 data-g="adversaire"></h2></header>
     <div class="defile">
-      <div class="grille" id="grille-adv" role="radiogroup" aria-label="Personnage adverse"></div>
+      <div class="grille" id="grille-adv" role="radiogroup" aria-label="Kaiju adverse"></div>
       <div class="niveau"><div class="chiffre" id="niv-chiffre"></div><p id="niv-nom"></p></div>
       <div class="niveaux" id="niveaux" role="radiogroup" aria-label="Niveau de l’IA"></div>
       <p class="note" id="bilan"></p>
@@ -90,28 +93,36 @@
   <section id="aide" class="ecran">
     <header><button class="retour" data-retour aria-label="Retour">←</button><h2 data-g="les gestes"></h2></header>
     <div class="defile">
-      <p class="intro">Incline le téléphone pour bouger. Tout le reste se fait d’un seul pouce, n’importe où sur l’écran.</p>
+      <p class="intro">Incline pour bouger. Le reste se fait d’un pouce, n’importe où sur l’écran.</p>
       <table class="gestes"><tbody id="gestes"></tbody></table>
       <h3>Qui bat quoi</h3>
       <ul class="regles">
         <li><b>Le tir</b> interrompt une charge.</li>
-        <li><b>La charge</b> brise un contre. Elle porte un anneau blanc.</li>
+        <li><b>La charge</b> casse un contre. Elle est blanche.</li>
         <li><b>Le contre</b> renvoie un tir, plus vite et plus fort.</li>
+        <li>Un tir ne te touche qu’au <b>noyau</b>, le point blanc.</li>
       </ul>
-      <h3>Gagner</h3>
+      <h3>Duel</h3>
       <ul class="regles">
-        <li>Chaque coup fait monter ton %. Plus il est haut, plus tu recules loin.</li>
-        <li>Éjecté par le bas : une vie de moins. Tu ne peux pas tomber tout seul.</li>
-        <li>3 vies par manche, 2 manches gagnantes. Le perdant d’une manche choisit un bonus.</li>
-        <li>Incline en tirant : le tir part en biais et rebondit sur les murs.</li>
+        <li>Chaque coup fait monter ton %. À partir de 100 % environ, un tir chargé peut t’éjecter. Un simple tir, presque jamais.</li>
+        <li>Éjecté par le bas, tu perds une vie et tu repars à 0 %. L’autre garde son %.</li>
+        <li>2 vies chacun, un seul combat. Après 25 s sans éjection, le % monte tout seul.</li>
+      </ul>
+      <h3>Balle</h3>
+      <ul class="regles">
+        <li>Pas de tir. Pousse la balle avec ton corps, jusqu’au but d’en face.</li>
+        <li>Ton contre la frappe bien plus fort, du côté où tu glisses.</li>
+        <li>Le premier à 3 buts gagne.</li>
       </ul>
     </div>
+    <footer class="rang"><button class="gros" data-essai="duel">Exercice duel</button><button class="gros second" data-essai="balle">Exercice balle</button></footer>
   </section>
 </main>
 
 <div id="calque" hidden>
   <button id="pause" aria-label="Pause"><i></i><i></i></button>
   <div id="decompte" aria-live="assertive"></div>
+  <div id="consigne" aria-live="polite" hidden></div>
   <div id="panneau" hidden></div>
 </div>
 <div id="tourne"><p>Remets le téléphone à la verticale.</p></div>

@@ -1,90 +1,42 @@
-// Dessin des personnages : des enseignes de cartes à jouer inventées, tournées vers le haut.
-const TAU = Math.PI * 2;
+// Dessin des kaiju : une silhouette pleine, d'une seule couleur, sans yeux, la tête vers l'adversaire.
+// Repère 100 x 100. Seule la moitié droite est décrite, « écart à l'axe, hauteur » ; l'autre est son reflet.
+// Le noyau est au même endroit et à la même taille pour tous : son cercle noir est la zone touchable (NOYAU).
+import { SOL } from './persos.js';
 
-function corps(ctx, perso, plein, creux) {
-  ctx.fillStyle = plein; ctx.strokeStyle = plein; ctx.lineJoin = 'round'; ctx.lineCap = 'round';
-  const b = () => ctx.beginPath();
-  switch (perso) {
-    case 'bombarde':
-      b(); ctx.moveTo(-6, 0); ctx.lineTo(-8, -12); ctx.lineTo(8, -12); ctx.lineTo(6, 0); ctx.fill();
-      b(); ctx.roundRect(-12, -3, 24, 14, [5, 5, 7, 7]); ctx.fill();
-      ctx.fillStyle = creux; b(); ctx.rect(-7.6, -9.4, 15.2, 2); ctx.fill();
-      break;
-    case 'psyche':
-      b(); ctx.ellipse(0, 0, 9, 12.5, 0, 0, TAU); ctx.fill();
-      ctx.fillStyle = creux; b(); ctx.ellipse(0, 0, 6.6, 10, 0, 0, TAU); ctx.fill();
-      ctx.lineWidth = 1.3; b(); ctx.moveTo(-3.6, -4.4); ctx.lineTo(1.4, -8); ctx.moveTo(-4, -1.6); ctx.lineTo(-2.6, -2.6); ctx.stroke();
-      break;
-    case 'ruche':
-      b(); for (let i = 0; i < 6; i++) { const a = (i * Math.PI) / 3 - Math.PI / 2; ctx.lineTo(Math.cos(a) * 12.4, Math.sin(a) * 12.4); } ctx.closePath(); ctx.fill();
-      ctx.fillStyle = creux;
-      for (const [x, y] of [[-3.3, -6], [3.3, -6], [-3.3, 6.4], [3.3, 6.4]]) { b(); for (let i = 0; i < 6; i++) { const a = (i * Math.PI) / 3 - Math.PI / 2; ctx.lineTo(x + Math.cos(a) * 2.5, y + Math.sin(a) * 2.5); } ctx.closePath(); ctx.fill(); }
-      break;
-    case 'sourdine':
-      b(); for (let i = 0; i < 4; i++) { const a = (i * Math.PI) / 2 - Math.PI / 2, n = a + Math.PI / 4, m = a + Math.PI / 2; if (!i) ctx.moveTo(Math.cos(a) * 14, Math.sin(a) * 14); ctx.quadraticCurveTo(Math.cos(n) * 5.4, Math.sin(n) * 5.4, Math.cos(m) * 14, Math.sin(m) * 14); } ctx.fill();
-      b(); ctx.arc(0, 0, 7.2, 0, TAU); ctx.fill();
-      break;
-    case 'carambole':
-      b(); ctx.arc(0, 0, 11.6, 0, TAU); ctx.fill();
-      ctx.fillStyle = creux; b(); ctx.moveTo(0, -9.2); ctx.lineTo(3, -5.2); ctx.lineTo(-3, -5.2); ctx.fill(); b(); ctx.arc(0, 7.6, 1.5, 0, TAU); ctx.fill();
-      break;
-    case 'revenante':
-      b(); ctx.moveTo(-9, 11); ctx.lineTo(-9, -2); ctx.arc(0, -2, 9, Math.PI, 0); ctx.lineTo(9, 11); ctx.lineTo(4.5, 7.4); ctx.lineTo(0, 11); ctx.lineTo(-4.5, 7.4); ctx.closePath(); ctx.fill();
-      b(); ctx.moveTo(3, -10); ctx.quadraticCurveTo(13, -16, 14.5, -4); ctx.quadraticCurveTo(10, -10.5, 5, -7); ctx.fill();
-      break;
-    case 'belier':
-      b(); ctx.moveTo(-6.5, -7); ctx.lineTo(6.5, -7); ctx.lineTo(7, 3); ctx.lineTo(0, 12); ctx.lineTo(-7, 3); ctx.closePath(); ctx.fill();
-      ctx.lineWidth = 3.6;
-      for (const s of [-1, 1]) { b(); ctx.moveTo(s * 5, -7); ctx.bezierCurveTo(s * 10, -14, s * 16, -6, s * 12.5, 0); ctx.bezierCurveTo(s * 11, 3, s * 8.6, 0.4, s * 10, -2.4); ctx.stroke(); }
-      break;
-    case 'bluff':
-      b(); ctx.roundRect(-8.5, -12, 17, 24, 2.6); ctx.fill();
-      ctx.fillStyle = creux; b(); ctx.moveTo(8.5, -8.5); ctx.lineTo(8.5, 9.4); ctx.arcTo(8.5, 12, 5.9, 12, 2.6); ctx.lineTo(-7.4, 12); ctx.closePath(); ctx.globalAlpha *= 0.86; ctx.fill(); ctx.globalAlpha /= 0.86;
-      ctx.lineWidth = 1.5; b(); ctx.roundRect(-8.5, -12, 17, 24, 2.6); ctx.stroke();
-      break;
-  }
+const MOITIES = {
+  caldeira: '0 26,14 26,24 8,32 10,32 30,44 42,34 90,18 90,14 72,0 72',
+  dard: '0 2,6 30,9 40,22 14,27 17,21 46,38 74,11 64,0 96',
+  phalene: '0 26,9 34,45 9,41 46,14 54,31 82,0 70',
+  couveuse: '0 24,12 32,39 11,25 44,47 52,23 58,37 89,12 69,0 78',
+  roc: '0 8,14 24,38 20,32 44,45 66,23 70,14 92,0 80',
+  faucheur: '0 28,10 36,20 12,45 4,48 46,38 23,27 28,17 52,25 90,0 68',
+  enclume: '0 28,12 28,18 14,46 8,46 40,18 38,13 56,27 90,11 90,0 70',
+  chimere: '0 44,8 34,10 10,20 4,29 18,20 37,45 65,18 63,14 90,0 76',
+};
+export const CX = 50, CY = 53, RN = 9, RB = 5.5; // noyau : centre, rayon noir, rayon blanc
+
+export function chemin(id) {
+  const m = MOITIES[id].split(',').map((p) => p.split(' ').map(Number));
+  const pts = [...m.map(([d, y]) => [CX + d, y]), ...m.reverse().filter(([d]) => d).map(([d, y]) => [CX - d, y])];
+  return `M${pts.map((p) => p.join(' ')).join('L')}Z`;
 }
+const traces = new Map();
+const trace = (id) => { if (!traces.has(id)) traces.set(id, new Path2D(chemin(id))); return traces.get(id); };
 
-const YEUX = { bombarde: 4, psyche: 1.5, ruche: 0.4, sourdine: 0, carambole: 0.6, revenante: -1.5, belier: -1, bluff: 0 };
-
-function yeux(ctx, perso, { plein, creux, rx = 0, ry = 0, mal, charge = 0, cligne }) {
-  const y = YEUX[perso] + ry * 1.2, e = perso === 'belier' ? 3 : 3.5;
-  for (const s of [-1, 1]) {
-    const x = s * e + rx * 1.5;
-    const clair = perso === 'psyche' || (perso === 'bluff' && s > 0);
-    ctx.fillStyle = ctx.strokeStyle = clair ? plein : creux; ctx.lineWidth = 1.5; ctx.lineCap = 'round';
-    ctx.beginPath();
-    if (mal) { ctx.moveTo(x - s * 1.5, y - 1.9); ctx.lineTo(x + s * 1.3, y); ctx.lineTo(x - s * 1.5, y + 1.9); ctx.stroke(); } else {
-      const h = cligne ? 0.8 : 4.6 - charge * 2.6;
-      ctx.roundRect(x - 1.25, y - h / 2, 2.5, h, 1.2); ctx.fill();
-      if (charge > 0.15) { ctx.beginPath(); ctx.moveTo(x - s * 1.9, y - h / 2 - 0.4); ctx.lineTo(x + s * 1.9, y - h / 2 - 2.1 * charge); ctx.stroke(); }
-    }
-  }
-}
-
-// o : { plein, creux, silhouette, rx, ry, mal, charge, cligne }
-export function figure(ctx, perso, r, o) {
-  ctx.save(); ctx.scale(r / 10.5, r / 10.5);
-  corps(ctx, perso, o.plein, o.silhouette ? o.plein : o.creux);
-  if (!o.silhouette) yeux(ctx, perso, o);
+// Centrée sur le noyau ; u = taille d'une unité du repère.
+export function figure(ctx, id, u, couleur, noyau = '#ffffff') {
+  ctx.save(); ctx.scale(u, u); ctx.translate(-CX, -CY); ctx.fillStyle = couleur; ctx.fill(trace(id));
+  const rond = (r, c) => { ctx.fillStyle = c; ctx.beginPath(); ctx.arc(CX, CY, r, 0, Math.PI * 2); ctx.fill(); };
+  if (noyau) { rond(RN, SOL); rond(RB, noyau); }
   ctx.restore();
 }
+export const svgKaiju = (id) => `<svg viewBox="0 0 100 100" aria-hidden="true"><path d="${chemin(id)}" fill="currentColor"/><circle cx="${CX}" cy="${CY}" r="${RN}" fill="var(--creux, ${SOL})"/><circle cx="${CX}" cy="${CY}" r="${RB}" fill="#fff"/></svg>`;
 
-// Carte à jouer : la figure et son double, tête-bêche.
-export function carte(canvas, P, id, { t = 0 } = {}) {
-  const d = Math.min(3, window.devicePixelRatio || 1), w = canvas.clientWidth, h = canvas.clientHeight;
-  if (!w) return;
-  if (canvas.width !== Math.round(w * d)) { canvas.width = Math.round(w * d); canvas.height = Math.round(h * d); }
-  const ctx = canvas.getContext('2d');
-  ctx.setTransform(d, 0, 0, d, 0, 0); ctx.clearRect(0, 0, w, h);
-  const r = Math.min(w * 0.27, h * 0.2);
-  for (const s of [0, 1]) {
-    ctx.save(); ctx.translate(w / 2, h / 2); ctx.rotate(s * Math.PI);
-    ctx.beginPath(); ctx.moveTo(-w, w * 0.22); ctx.lineTo(w, -w * 0.22); ctx.lineTo(w, -h); ctx.lineTo(-w, -h); ctx.closePath(); ctx.clip();
-    if (s) { ctx.fillStyle = P.sol; ctx.fillRect(-w, -h, 2 * w, 2 * h); }
-    const bob = Math.sin(t * 2.2 + s) * 1.6;
-    ctx.translate(0, -h * 0.235 + bob);
-    figure(ctx, id, r, { plein: s ? P.vif : P.sol, creux: s ? P.sol : P.vif, rx: Math.sin(t * 0.9 + s) * 0.8, cligne: (t * 0.31 + s * 0.4) % 1 > 0.965 });
-    ctx.restore();
-  }
+// Points répartis dans la silhouette, relatifs au noyau, pour la faire éclater.
+const cache = new Map();
+export function grains(id) {
+  if (cache.has(id)) return cache.get(id);
+  const c = document.createElement('canvas').getContext('2d'), l = [], t = trace(id);
+  for (let x = 6; x < 100; x += 8) for (let y = 6; y < 100; y += 8) if (c.isPointInPath(t, x, y)) l.push([x - CX, y - CY]);
+  cache.set(id, l); return l;
 }
