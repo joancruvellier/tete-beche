@@ -1,14 +1,14 @@
 // Rendu du match : mon terrain noir, la fenêtre adverse en aplat vif, des formes pleines, sans halo ni dégradé.
 // Ce qu'on voit d'un tir est exactement ce qui touche, et seul le noyau d'un kaiju est touchable.
 // Un code à retenir : ce qui est blanc est lourd, et casse un contre.
-import { W, H, FEN, TRANSIT, RAYON, ECH, CONTRE, SEUIL_LOURD, POINTS, CENTRE, RB, FRAPPE, clamp, lerp, hasard, replie } from './const.js';
-import { PERSOS, SOL, calibre, ecarts } from './persos.js';
+import { W, H, FEN, TRANSIT, RAYON, ECH, NOYAU, CONTRE, SEUIL_LOURD, POINTS, CENTRE, RB, FRAPPE, clamp, lerp, hasard, replie } from './const.js';
+import { PERSOS, SOL, calibre, ecarts, angles } from './persos.js';
 import { ecris, largeur } from './glyphes.js';
 import { figure, grains } from './figures.js';
 import { S, charge as sonCharge } from './son.js';
 import { reglages } from './entree.js';
 
-const TAU = Math.PI * 2, BLANC = '#ffffff', LOIN = 0.66; // LOIN : un kaiju dans la fenêtre
+const TAU = Math.PI * 2, BLANC = '#ffffff', LOIN = 0.85; // LOIN : un kaiju dans la fenêtre
 const hex = (c) => [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16));
 const mix = (a, b, t) => { const x = hex(a), y = hex(b); return `#${x.map((v, i) => Math.round(lerp(v, y[i], t)).toString(16).padStart(2, '0')).join('')}`; };
 const rgba = (c, a) => { const [r, g, b] = hex(c); return `rgba(${r},${g},${b},${a})`; };
@@ -221,13 +221,13 @@ export class Rendu {
   // Où partira le tir, ou la balle : un trait court au repos, des points jusqu'au bord pendant la charge.
   visee(c, m) {
     const f = m.f; if (f.mort > 0 || f.vies <= 0 || !m.actif) return;
-    const n = m.chargeN, ax = clamp(m.entree.ax, -1, 1);
+    const n = m.chargeN, ax = clamp(m.entree.ax, -1, 1), d = this.balle ? FRAPPE.R - 14 : 30;
     if (!n && Math.abs(ax) < 0.08) return;
     c.fillStyle = n > SEUIL_LOURD ? BLANC : this.cm;
-    for (const e of this.balle ? [0] : ecarts(m.P)) {
-      const a = ax * (this.balle ? FRAPPE.angle : m.P.angle) + e, s = Math.sin(a), q = -Math.cos(a);
-      if (n > 0) for (let l = 90 + ((this.t * 60) % 22); f.y + q * l > 4; l += 22) this.disque(c, replie(f.x + s * l, 4), f.y + q * l, 2, c.fillStyle);
-      else { c.strokeStyle = this.cm; c.lineWidth = 3; c.lineCap = 'butt'; c.beginPath(); c.moveTo(f.x + s * 46, f.y + q * 46); c.lineTo(f.x + s * 56, f.y + q * 56); c.stroke(); }
+    for (const a of this.balle ? [ax * FRAPPE.angle] : angles(m.P, ax, n, f.x, f.y)) {
+      const s = Math.sin(a), q = -Math.cos(a);
+      if (n > 0) for (let l = 70 + ((this.t * 60) % 22); f.y + q * l > 4; l += 22) this.disque(c, replie(f.x + s * l, 4), f.y + q * l, 2, c.fillStyle);
+      else { c.strokeStyle = this.cm; c.lineWidth = 3; c.lineCap = 'butt'; c.beginPath(); c.moveTo(f.x + s * d, f.y + q * d); c.lineTo(f.x + s * (d + 10), f.y + q * (d + 10)); c.stroke(); }
     }
   }
 
@@ -240,25 +240,25 @@ export class Rendu {
     // copies nettes derrière lui quand il vole ou esquive
     if (f.lance || this.dash > 0) { const tx = f.lance ? f.kx * 0.02 : f.dx * 0.024, ty = f.lance ? f.ky * 0.02 : f.dy * 0.024; for (let i = 3; i > 0; i--) { c.save(); c.translate(x - tx * i, y - ty * i); figure(c, m.perso, ECH, mix(SOL, f.lance ? this.ca : this.cm, 0.5 - i * 0.13), null); c.restore(); } }
     // la charge : le tir grossit devant lui, puis devient blanc quand il casse un contre
-    if (n > 0 && !this.balle) for (const e of ecarts(m.P)) { const p = calibre(m.P, n), R = 42 + (p.k === 'losange' ? p.r * 1.45 : p.r + (p.k === 'trait' ? p.l : 0)); this.tir(c, { ...p, x: x + Math.sin(e) * R, y: y - Math.cos(e) * R, vx: Math.sin(e), vy: -Math.cos(e), id: 0 }, eclair ? SOL : lourd ? BLANC : this.cm); }
+    if (n > 0 && !this.balle) for (const e of ecarts(m.P)) { const p = calibre(m.P, n), R = 26 + (p.k === 'losange' ? p.r * 1.45 : p.r + (p.k === 'trait' ? p.l : 0)); this.tir(c, { ...p, x: x + Math.sin(e) * R, y: y - Math.cos(e) * R, vx: Math.sin(e), vy: -Math.cos(e), id: 0 }, eclair ? SOL : lourd ? BLANC : this.cm); }
     // à la balle : le cercle où ma frappe touche ; il s'éclaire quand elle est à portée, et se remplit avec la charge
     if (this.balle) {
-      this.cercle(c, x, y, CONTRE.R, m.aPortee ? BLANC : mix(SOL, this.cm, 0.4), m.aPortee ? 3 : 2);
-      if (n > 0) { c.strokeStyle = lourd ? BLANC : this.cm; c.lineWidth = 6; c.lineCap = 'butt'; c.beginPath(); c.arc(x, y, CONTRE.R, -Math.PI / 2 - n * Math.PI, -Math.PI / 2 + n * Math.PI); c.stroke(); }
+      this.cercle(c, x, y, FRAPPE.R, m.aPortee ? BLANC : mix(SOL, this.cm, 0.4), m.aPortee ? 3 : 2);
+      if (n > 0) { c.strokeStyle = lourd ? BLANC : this.cm; c.lineWidth = 6; c.lineCap = 'butt'; c.beginPath(); c.arc(x, y, FRAPPE.R, -Math.PI / 2 - n * Math.PI, -Math.PI / 2 + n * Math.PI); c.stroke(); }
     }
     // munitions : des points en arc derrière lui ; celle qui se recharge grossit
     const N = this.balle ? 0 : m.P.mun, sill = Math.PI / 2 + clamp(f.vx / 300, -1, 1) * 0.7;
-    for (let i = 0; i < N; i++) { const a = sill + (i - (N - 1) / 2) * 0.24, q = clamp(f.mun - i, 0, 1), R = 46; this.disque(c, x + Math.cos(a) * R, y + Math.sin(a) * R, q >= 1 ? 3 : 1 + q * 1.4, eclair ? SOL : q >= 1 ? this.cm : mix(SOL, this.cm, 0.45)); }
+    for (let i = 0; i < N; i++) { const a = sill + (i - (N - 1) / 2) * 0.21, q = clamp(f.mun - i, 0, 1), R = 32; this.disque(c, x + Math.cos(a) * R, y + Math.sin(a) * R, q >= 1 ? 2.7 : 1 + q, eclair ? SOL : q >= 1 ? this.cm : mix(SOL, this.cm, 0.45)); }
     c.save(); c.translate(x, y + this.recul * 7);
     if (v > 40) { const a = Math.atan2(f.ky, f.kx), e = Math.min(0.32, v / 3400); c.rotate(a); c.scale(1 + e, 1 - e); c.rotate(-a); }
     c.rotate(f.lance ? this.t * 9 * Math.sign(f.kx || 1) * Math.min(1, v / 700) : clamp(f.vx / 900, -0.25, 0.25));
     c.scale(1 + this.sq * 0.3, (1 - this.sq * 0.24) * (1 - this.recul * 0.16));
-    figure(c, m.perso, ECH, coul); c.restore();
+    figure(c, m.perso, ECH, coul, BLANC, NOYAU / ECH); c.restore();
     // contre : un arc à la taille réelle de la zone
     if (f.contreT > 0 && !(this.balle && f.contreOk)) {
       const q = f.contreT / CONTRE.duree, a = -Math.PI / 2 + f.contreDir * 0.45, o = 1.35 * (0.6 + 0.4 * q);
       if (!this.balle) this.cercle(c, x, y, CONTRE.R, eclair ? SOL : mix(SOL, this.cm, 0.4), 2);
-      c.strokeStyle = eclair ? SOL : BLANC; c.lineWidth = 8; c.lineCap = 'butt'; c.beginPath(); c.arc(x, y, CONTRE.R, a - o, a + o); c.stroke();
+      c.strokeStyle = eclair ? SOL : BLANC; c.lineWidth = 8; c.lineCap = 'butt'; c.beginPath(); c.arc(x, y, this.balle ? FRAPPE.R : CONTRE.R, a - o, a + o); c.stroke();
     }
   }
 

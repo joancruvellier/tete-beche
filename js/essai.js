@@ -27,6 +27,7 @@ export class Essai extends Partie {
   tombe() { /* rien à perdre ici */ }
   suit() {
     this.i++; this.chemin = 0; this.recharge = 0.6; this.fini = false;
+    this.moi.f.mun = this.moi.P.mun;
     for (const k in this.moi.stats) this.moi.stats[k] = 0;
     if (this.i >= this.etapes.length) { this.phase = 'fin'; this.surPhase('essaiFini', {}); } else this.surPhase('etape', { ...this.etapes[this.i], i: this.i });
   }
@@ -38,7 +39,7 @@ export class Essai extends Partie {
     this.chemin += Math.hypot(moi.entree.ax, moi.entree.ay) * dt;
     if (e.tire && (this.recharge -= dt) <= 0) {
       this.recharge = 2.2;
-      autre.f.x = W - moi.f.x; autre.f.y = H * 0.6; autre.lance({ k: 'rond', x: autre.f.x, y: autre.f.y - 20, vx: 0, vy: -330, r: 12, dmg: 2, reb: 2 }); autre.f.tirN++;
+      autre.f.x = W - moi.f.x; autre.f.y = H * 0.6; autre.lance({ k: 'rond', x: autre.f.x, y: autre.f.y - 20, vx: 0, vy: -330, r: 8, dmg: 2, reb: 0 }); autre.f.tirN++;
     }
     if (e.balle && !moi.balle && (this.recharge -= dt) <= 0) { this.recharge = 0.6; moi.balle = { x: W / 2, y: 40, vx: 0, vy: 140, a: 0 }; }
     if (!this.fini && e.fait(this, moi.stats)) { this.fini = true; this.attente = 0.7; this.surPhase('reussi', {}); }

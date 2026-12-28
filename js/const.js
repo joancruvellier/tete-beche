@@ -10,11 +10,12 @@ export const SEUIL_CHARGE = 0.17; // en dessous : tir ; au-dessus : charge
 export const SEUIL_LOURD = 0.35;  // part de charge à partir de laquelle l'attaque casse un contre
 export const CHARGE_MAX_TENUE = 2.4;
 // communs aux 8 persos : seules leurs attaques diffèrent
-export const VIT = 249;           // vitesse de déplacement
+export const VIT = 450;           // vitesse de déplacement, téléphone bien incliné
+export const DOSE = 0.45;          // dosage : plus c'est grand, plus une petite inclinaison bouge lentement (0 : proportionnel)
 export const NOYAU = 7;           // rayon touchable : le noyau, seul endroit où un tir fait mal
-export const ECH = NOYAU / 9;      // taille d'un kaiju à l'écran (le noyau fait 9 dans son dessin)
-export const RAYON = 24;          // son corps : murs et balle
-export const CONTRE = { duree: 0.28, R: 52, mult: 1.3 };
+export const ECH = 0.54;           // taille d'un kaiju à l'écran : 11 à 12 % de la largeur en moyenne
+export const RAYON = 17;          // son corps : murs et bord
+export const CONTRE = { duree: 0.28, R: 40, mult: 1.3 };
 export const FREIN = 3.4;      // amortissement du recul (1/s)
 export const VIES = 2;         // un duel est un seul combat : on perd à la dernière vie
 export const VIT_TIR = 1.06;    // vitesse de tous les tirs
@@ -26,16 +27,16 @@ export const recul = (p, d, { base, croissance }) => ((p / 10 + p * d / 20) * 1.
 export const portee = (r) => r * r / 82;
 export const ETOURDI = 0.0045;  // s d'étourdissement par unité de recul
 export const DMG_MAX = 28;      // un seul projectile n'enlève jamais plus
-export const MORT_SUBITE = 25; // s sans éjection : ensuite le % monte tout seul, pour les deux
+export const MORT_SUBITE = 20; // s sans éjection : ensuite le % monte tout seul, de plus en plus vite, pour les deux
 
 // mode balle
 export const POINTS = { centre: 5, cote: 3 }; // au fond de chaque terrain : une zone au milieu, une de chaque côté
 export const CENTRE = 134;        // largeur de la zone du milieu
 export const SCORE = 15;          // points à atteindre
 export const RB = 24;             // rayon de la balle
-export const FRAPPE = { duree: 0.16, rate: 0.28, vite: [500, 860], angle: 0.95, charge: 0.9 }; // la frappe : s pendant lesquelles elle touche, s perdues si elle rate, vitesse donnée (tape, charge pleine), angle maximal, s pour charger
+export const FRAPPE = { R: 46, duree: 0.16, rate: 0.28, vite: [500, 860], angle: 0.95, charge: 0.9 }; // la frappe : rayon du cercle, s pendant lesquelles elle touche, s perdues si elle rate, vitesse donnée (tape, charge pleine), angle maximal, s pour charger
 export const PENTE = 105;         // la balle glisse vers le fond du terrain où elle se trouve
-export const ELAN = [0.045, 1.1]; // les frappes accélèrent de 4,5 % par seconde d'échange, jusqu'à un peu plus du double
+export const ELAN = [0.07, 1.4]; // les frappes accélèrent de 7 % par seconde d'échange, jusqu'à 2,4 fois
 
 export const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 export const lerp = (a, b, t) => a + (b - a) * t;

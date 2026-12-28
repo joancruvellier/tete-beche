@@ -1,6 +1,6 @@
 // Dessin des kaiju : une silhouette pleine, d'une seule couleur, sans yeux, la tête vers l'adversaire.
 // Repère 100 x 100. Seule la moitié droite est décrite, « écart à l'axe, hauteur » ; l'autre est son reflet.
-// Le noyau est au même endroit et à la même taille pour tous : son cercle noir est la zone touchable (NOYAU).
+// Le noyau est au même endroit et à la même taille pour tous. En jeu, son cercle noir est la zone touchable (NOYAU).
 import { SOL } from './persos.js';
 
 const MOITIES = {
@@ -23,11 +23,11 @@ export function chemin(id) {
 const traces = new Map();
 const trace = (id) => { if (!traces.has(id)) traces.set(id, new Path2D(chemin(id))); return traces.get(id); };
 
-// Centrée sur le noyau ; u = taille d'une unité du repère.
-export function figure(ctx, id, u, couleur, noyau = '#ffffff') {
+// Centrée sur le noyau ; u = taille d'une unité du repère ; rn = rayon du noyau, dans ce repère.
+export function figure(ctx, id, u, couleur, noyau = '#ffffff', rn = RN) {
   ctx.save(); ctx.scale(u, u); ctx.translate(-CX, -CY); ctx.fillStyle = couleur; ctx.fill(trace(id));
   const rond = (r, c) => { ctx.fillStyle = c; ctx.beginPath(); ctx.arc(CX, CY, r, 0, Math.PI * 2); ctx.fill(); };
-  if (noyau) { rond(RN, SOL); rond(RB, noyau); }
+  if (noyau) { rond(rn, SOL); rond((rn * RB) / RN, noyau); }
   ctx.restore();
 }
 export const svgKaiju = (id) => `<svg viewBox="0 0 100 100" aria-hidden="true"><path d="${chemin(id)}" fill="currentColor"/><circle cx="${CX}" cy="${CY}" r="${RN}" fill="var(--creux, ${SOL})"/><circle cx="${CX}" cy="${CY}" r="${RB}" fill="#fff"/></svg>`;

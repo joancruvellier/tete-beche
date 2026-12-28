@@ -2,11 +2,12 @@
 // reçoit un tir est seul juge de l'esquive, donc jamais de « j'avais esquivé ! »
 // à cause du réseau. Les deux terrains ne se parlent que par messages (env / recoit),
 // que ce soit en mémoire (contre l'IA) ou par le réseau (PvP).
-import { W, H, HAUT_MIN, TRANSIT, SEUIL_CHARGE, SEUIL_LOURD, CHARGE_MAX_TENUE, FREIN, VIES, VIT, RAYON, NOYAU, CONTRE, VIT_TIR, DMG_MAX, RECUL, ETOURDI, recul, portee, MORT_SUBITE, POINTS, CENTRE, RB, FRAPPE, PENTE, ELAN, clamp, lerp } from './const.js';
-import { PERSOS, attaque } from './persos.js';
+import { W, H, HAUT_MIN, TRANSIT, SEUIL_CHARGE, SEUIL_LOURD, CHARGE_MAX_TENUE, FREIN, VIES, VIT, DOSE, RAYON, NOYAU, CONTRE, VIT_TIR, DMG_MAX, RECUL, ETOURDI, recul, portee, MORT_SUBITE, POINTS, CENTRE, RB, FRAPPE, PENTE, ELAN, clamp, lerp } from './const.js';
+import { PERSOS, attaque, cout } from './persos.js';
 
 const VMAX = 1420;
 const TAMPON = 0.16; // un geste fait un peu trop tôt reste valable ce temps-là
+const REPRISE = 0.12; // s après un tir, en plus de la cadence, avant que les munitions reviennent
 const SALVE = 0.085; // s entre deux tirs d'une même salve
 let serie = 1;
 
@@ -43,7 +44,7 @@ export class Cote {
     this.f = {
       x: W / 2, y: H * 0.62, vx: 0, vy: 0, kx: 0, ky: 0, r: RAYON,
       pct: 0, vies: VIES, stun: 0, rec: 0, inv: 0, mort: 0,
-      mun: this.P.mun, cdT: 0, presse: false, presseT: 0,
+      mun: this.P.mun, cdT: 0, repos: 0, presse: false, presseT: 0, tenue: 0,
       contreT: 0, contreCd: 0, contreDir: 0, contreOk: false, frappeN: 0,
       esq: 0, esqCd: 0, dx: 0, dy: 0,
       tirN: 0, lance: false, fatal: false,
@@ -60,6 +61,11 @@ export class Cote {
     const f = this.f;
     if (!f.presse || f.presseT <= SEUIL_CHARGE) return 0;
     return clamp((f.presseT - SEUIL_CHARGE) / (this.type === 'balle' ? FRAPPE.charge : this.P.tCharge), 0.01, 1);
+  }
+  // La plus forte charge que mes munitions permettent.
+  get chargeMax() {
+    const n = this.chargeN, c = cout(this.P);
+    return n > 0 ? Math.min(1, n + this.f.mun / (c - 1)) : this.f.mun < 1 ? 0 : Math.min(1, (this.f.mun - 1) / (c - 1));
   }
   get peutAgir() {
     const f = this.f;
@@ -118,7 +124,7 @@ export class Cote {
     if (this.actif) {
       this.duree += dt;
       // mort subite : personne ne peut faire traîner le combat ; chaque éjection la repousse
-      if (this.type === 'duel' && this.duree > MORT_SUBITE) { if (this.duree - dt <= MORT_SUBITE) this.effet('pression', W / 2, H / 2); if (this.f.mort <= 0) this.f.pct = Math.min(300, this.f.pct + dt * 6); }
+      if (this.type === 'duel' && this.duree > MORT_SUBITE) { if (this.duree - dt <= MORT_SUBITE) this.effet('pression', W / 2, H / 2); if (this.f.mort <= 0) this.f.pct = Math.max(this.f.pct, Math.min(500, this.f.pct + dt * (5 + Math.max(0, this.duree - MORT_SUBITE - 15)))); }
     }
 
     this.pasPerso(dt);
@@ -151,9 +157,9 @@ export class Cote {
     }
     if (f.vies <= 0) return;
     const dec = (k) => { if (f[k] > 0) f[k] = Math.max(0, f[k] - dt); };
-    dec('inv'); dec('cdT'); dec('contreCd'); dec('esq'); dec('esqCd'); dec('rec');
+    dec('inv'); dec('cdT'); dec('repos'); dec('contreCd'); dec('esq'); dec('esqCd'); dec('rec');
     if (f.stun > 0) { f.stun -= dt; if (f.stun <= 0) f.stun = 0; }
-    if (f.mun < P.mun) f.mun = Math.min(P.mun, f.mun + dt / P.recharge);
+    if (f.mun < P.mun && f.repos <= 0 && (this.chargeN === 0 || f.mun < 0.05)) f.mun = Math.min(P.mun, f.mun + dt / P.recharge);
     if (f.contreT > 0) {
       f.contreT -= dt;
       if (f.contreT <= 0) { f.contreT = 0; if (!f.contreOk && this.type === 'duel') f.rec = Math.max(f.rec, 0.17); }
@@ -169,21 +175,21 @@ export class Cote {
     // charge
     if (f.presse && this.peutAgir) {
       const avant = this.chargeN;
-      f.presseT += dt;
+      if (this.type === 'balle') f.presseT += dt; else this.pasCharge(dt);
       if (avant === 0 && this.chargeN > 0) this.effet('chargeDebut', f.x, f.y);
       if (avant < 1 && this.chargeN >= 1) this.effet('chargePleine', f.x, f.y);
-      if (this.type === 'duel' && f.presseT > SEUIL_CHARGE + CHARGE_MAX_TENUE) this.relacheCharge();
+      if (f.tenue > CHARGE_MAX_TENUE) this.relacheCharge();
     }
     this.traiteEvts(dt);
 
     // déplacement
     const { ax, ay } = this.entree;
-    let k = VIT;
+    let k = VIT * Math.min(1, Math.hypot(ax, ay)) ** DOSE;
     if (this.chargeN > 0) k *= 0.52;
     if (f.contreT > 0 && this.type === 'duel') k *= 0.45;
     if (f.stun > 0) k *= 0.18;
     if (!this.actif) k = 0;
-    const appr = 1 - Math.exp(-10 * dt);
+    const appr = 1 - Math.exp(-13 * dt);
     f.vx += (ax * k - f.vx) * appr;
     f.vy += (ay * k - f.vy) * appr;
     if (f.esq > 0) { f.x += f.dx * dt; f.y += f.dy * dt; } else { f.x += f.vx * dt; f.y += f.vy * dt; }
@@ -211,6 +217,17 @@ export class Cote {
     }
   }
 
+  // Charger dépense les munitions une à une : la première tout de suite, la moitié du chargeur pour une charge pleine.
+  // À court, elle continue de grossir au rythme de la recharge.
+  pasCharge(dt) {
+    const f = this.f, P = this.P;
+    if (f.presseT < SEUIL_CHARGE) { f.presseT = Math.min(SEUIL_CHARGE, f.presseT + dt); return; }
+    if (f.presseT === SEUIL_CHARGE) { if (f.mun < 1) return; f.mun -= 1; }
+    f.tenue += dt;
+    const c = cout(P) - 1, reste = SEUIL_CHARGE + P.tCharge - f.presseT, d = Math.max(1e-4, Math.min(dt, reste, (f.mun / c) * P.tCharge));
+    f.mun = Math.max(0, f.mun - (d / P.tCharge) * c); f.presseT += d;
+  }
+
   traiteEvts(dt) {
     const f = this.f, P = this.P, reste = [];
     for (const ev of this.evts) {
@@ -224,7 +241,7 @@ export class Cote {
       }
       switch (ev.nom) {
         case 'bas':
-          f.presse = true; f.presseT = 0; break;
+          f.presse = true; f.presseT = f.tenue = 0; break;
         case 'annule': f.presse = false; break;
         case 'haut':
           if (!ev.tir) {
@@ -262,14 +279,14 @@ export class Cote {
 
   tire() {
     const f = this.f;
-    f.mun -= 1; f.cdT = this.P.cadence; f.tirN++; this.stats.tirs++;
+    f.mun -= 1; f.cdT = this.P.cadence; f.repos = f.cdT + REPRISE; f.tirN++; this.stats.tirs++;
     this.attaque(0);
   }
   relacheCharge() {
     const f = this.f, n = this.chargeN;
     f.presse = false;
     if (!this.peutAgir) return;
-    f.cdT = this.P.cadence + 0.1; f.rec = 0.12 + n * 0.1; f.tirN++; this.stats.tirs++;
+    f.cdT = this.P.cadence + 0.1; f.repos = f.cdT + REPRISE; f.rec = 0.12 + n * 0.1; f.tirN++; this.stats.tirs++;
     if (n > SEUIL_LOURD) this.stats.charges++;
     f.ky += 60 + n * 110; // recul de l'arme
     this.attaque(n);
@@ -287,7 +304,7 @@ export class Cote {
     const vivant = f.mort <= 0 && f.vies > 0;
     if (!p.mien) {
       if (p.frein) {
-        const av = p.vy; p.vy -= p.frein * dt; if (av > 0 && p.vy <= 0) p.touche = 0;
+        const av = p.vy; p.vy -= p.frein * dt; if (av > 0 && p.vy <= 0) { p.touche = 0; p.vx *= -0.6; } // demi-tour
       }
     } else if (p.k === 'faux' && p.vy > 0) {
       // la faux revient vers sa propriétaire
@@ -336,7 +353,7 @@ export class Cote {
     const v = Math.min(VMAX, Math.max(420, Math.hypot(p.vx, p.vy)) * CONTRE.mult);
     const a = clamp(d * 0.5 + clamp((p.x - f.x) / 60, -1, 1) * 0.3, -0.9, 0.9);
     p.vx = Math.sin(a) * v; p.vy = -Math.cos(a) * v;
-    p.mien = true; p.dmg = Math.min(p.dmg * 1.25, DMG_MAX); p.n = Math.min(1, (p.n || 0) + 0.3); p.reb = Math.max(2, Math.min(p.reb ?? 2, 6));
+    p.mien = true; p.dmg = Math.min(p.dmg * 1.25, DMG_MAX); p.n = Math.min(1, (p.n || 0) + 0.3); p.reb = Math.min(p.reb || 0, 6);
     p.frein = p.perce = 0;
     if (p.k === 'faux') p.k = 'rond';
     f.contreOk = true; f.contreCd = Math.min(f.contreCd, 0.12); f.rec = 0;
@@ -412,7 +429,7 @@ export class Cote {
     this.effet('contreDebut', f.x, f.y, { d: f.contreDir });
   }
   // À portée : la balle touche le cercle dessiné autour du kaiju.
-  get aPortee() { const b = this.balle; return !!b && Math.hypot(b.x - this.f.x, b.y - this.f.y) < CONTRE.R + RB; }
+  get aPortee() { const b = this.balle; return !!b && Math.hypot(b.x - this.f.x, b.y - this.f.y) < FRAPPE.R + RB; }
 
   pasBalle(dt) {
     const b = this.balle, f = this.f;

@@ -1,24 +1,25 @@
 // L'IA joue sur son propre Cote, avec les mêmes gestes et les mêmes informations
 // qu'un humain : les tirs déjà entrés chez elle et la silhouette adverse, vus avec
 // un temps de réaction. Elle ne lit ni tes touches, ni ton terrain.
-import { ecarts } from './persos.js';
-import { W, H, HAUT_MIN, TRANSIT, VIT, VIT_TIR, NOYAU, SEUIL_LOURD, CONTRE, RB, FRAPPE, PENTE, POINTS, CENTRE, SEUIL_CHARGE, clamp, lerp, hasard, replie } from './const.js';
+import { angles } from './persos.js';
+import { W, H, HAUT_MIN, TRANSIT, VIT, DOSE, VIT_TIR, NOYAU, SEUIL_LOURD, CONTRE, RB, FRAPPE, PENTE, POINTS, CENTRE, SEUIL_CHARGE, clamp, lerp, hasard, replie } from './const.js';
 
 //             1     2     3     4     5     6     7     8     9
 const T = {
   reac:     [0.70, 0.56, 0.46, 0.38, 0.31, 0.25, 0.20, 0.175, 0.145], // s avant de « voir »
-  flou:     [70,   54,   42,   32,   23,   15,   9,    6,     4],     // erreur de trajectoire (unités)
-  visee:    [1.2, 0.8, 0.55, 0.36, 0.22, 0.13, 0.08, 0.05, 0.025], // erreur d'angle
+  flou:     [70, 58, 49, 42, 36, 30, 24, 17, 8],     // erreur de trajectoire (unités)
+  visee:    [1.2, 0.85, 0.6, 0.38, 0.2, 0.13, 0.08, 0.05, 0.025], // erreur d'angle
   murs:     [0,    0,    1,    1,    2,    2,    3,    4,     6],     // rebonds qu'elle sait lire
-  attention:[0.03, 0.26, 0.46, 0.66, 0.8, 0.90, 0.95, 0.98, 1],     // tirs remarqués
-  contre:   [0,    0.05, 0.14, 0.24, 0.35, 0.47, 0.54, 0.62,  0.72],
+  attention:[0.03, 0.15, 0.27, 0.4, 0.52, 0.6, 0.67, 0.78, 0.92],     // tirs remarqués
+  contre:   [0, 0.04, 0.1, 0.2, 0.31, 0.38, 0.44, 0.52, 0.62],
   pif:      [0.10, 0.09, 0.075,0.06, 0.05, 0.038,0.026,0.018, 0.006], // erreur de timing du contre
   lourd:    [0.9,  0.8,  0.6,  0.45, 0.32, 0.2,  0.1,  0.04,  0],     // se trompe : contre une charge
-  esquive:  [0,    0.04, 0.12, 0.22, 0.34, 0.48, 0.58, 0.69,  0.78],
-  charge:   [0.05, 0.09, 0.15, 0.22, 0.3, 0.34, 0.37, 0.39, 0.40],
-  tempo:    [4.6, 2.0, 1.35, 0.92, 0.68, 0.49, 0.42, 0.37, 0.29],  // s entre deux attaques
+  esquive:  [0, 0.04, 0.1, 0.17, 0.25, 0.33, 0.4, 0.5, 0.62],
+  charge:   [0.05, 0.07, 0.09, 0.11, 0.13, 0.14, 0.15, 0.16, 0.17],
+  acheve:   [0.05, 0.2, 0.3, 0.38, 0.45, 0.52, 0.58, 0.62, 0.66], // charge plus souvent quand l'autre peut être éjecté
+  tempo:    [4.2, 1.9, 1.15, 0.7, 0.45, 0.34, 0.25, 0.2, 0.16],  // s entre deux attaques
   punit:    [0,    0.05, 0.12, 0.22, 0.35, 0.50, 0.66, 0.82,  0.95],  // interrompt une charge
-  vitesse:  [0.28, 0.5, 0.66, 0.8, 0.88, 0.95, 1, 1, 1],     // ampleur des déplacements
+  vitesse:  [0.28, 0.42, 0.53, 0.62, 0.7, 0.77, 0.83, 0.9, 1],     // ampleur des déplacements
   balleF:   [0.62, 0.69, 0.75, 0.81, 0.86, 0.91, 0.95, 0.98,  1],    // mode balle : frappe au bon moment
   balleP:   [0.1,  0.2,  0.3,  0.45, 0.6,  0.8,  1.1,  1.5,   2],    // mode balle : s d'avance sur sa trajectoire
   balleX:   [62,   52,   44,   35,   27,   19,   12,   6,     2],    // mode balle : erreur de placement
@@ -71,11 +72,11 @@ export class IA {
       if (!a.vu) { if (p.age > a.retard + 0.7) a.vu = Math.random() < g.attention; continue; }
       if (p.age < a.retard) continue;
       const pts = [], e = p.r + (p.k === 'barre' ? p.l : 0);
-      let x = p.x + a.ex * 0.5, y = p.y, vx = p.vx || 0, vy = p.vy, murs = g.murs;
+      let x = p.x + a.ex * 0.5, y = p.y, vx = p.vx || 0, vy = p.vy, murs = g.murs, reb = p.reb || 0;
       for (let i = 0; i < NT; i++) {
-        if (p.frein) vy -= p.frein * DT;
+        if (p.frein) { const av = vy; vy -= p.frein * DT; if (av > 0 && vy <= 0) vx *= -0.6; }
         x += vx * DT; y += vy * DT;
-        if ((x < e && vx < 0) || (x > W - e && vx > 0)) { if (murs > 0) { murs--; vx = -vx; x = clamp(x, e, W - e); } }
+        if ((x < e && vx < 0) || (x > W - e && vx > 0)) { if (murs > 0) { if (reb-- <= 0) y = -1e4; murs--; vx = -vx; x = clamp(x, e, W - e); } } // sans rebond, il meurt au mur
         pts.push(x, y);
       }
       l.push({ p, a, pts, r: e, poids: 0.4 + (p.dmg || 4) / 16 });
@@ -85,7 +86,7 @@ export class IA {
 
   bouge() {
     const c = this.c, f = c.f, g = this.g;
-    const vit = VIT * g.vitesse * (c.chargeN > 0 ? 0.52 : 1);
+    const vit = VIT * g.vitesse ** (1 + DOSE) * (c.chargeN > 0 ? 0.52 : 1);
     this.derive += 0.05;
     // position de repos : assez reculée pour réagir, plus loin du bord quand le % monte
     let yRepos = lerp(H * 0.66, H * 0.44, clamp(f.pct / 110, 0, 1));
@@ -200,10 +201,10 @@ export class IA {
   // Cherche l'inclinaison dont la trajectoire, murs compris, arrive sur l'adversaire.
   vise(n, marge) {
     const f = this.c.f, g = this.g, e = this.vu, P = this.c.P, v = P.arme.v * VIT_TIR * (n ? 1.08 : 1), ax = this.vues[Math.max(0, this.vues.length - 12)]?.e.x ?? e.x;
-    const vxA = clamp((e.x - ax) * 2.2, -170, 170) * (this.n / 9);
+    const vxA = clamp((e.x - ax) * 2.2, -300, 300) * (this.n / 9);
     let best = 0, err = 1e9;
-    for (let i = -10; i <= 10; i++) for (const o of ecarts(P)) {
-      const a = i / 10, an = a * P.angle + o, prof = f.y + e.y;
+    for (let i = -10; i <= 10; i++) for (const an of angles(P, i / 10, n, f.x, f.y)) {
+      const a = i / 10, prof = f.y + e.y;
       const tps = prof / (Math.cos(an) * v) + TRANSIT;
       const brut = f.x + Math.tan(an) * prof, nb = Math.abs(Math.floor(brut / W));
       if (nb > Math.min(g.murs, P.arme.reb)) continue;
@@ -223,7 +224,7 @@ export class IA {
       if (!f.presse && p.lance) { this.plan = null; this.tirDans = g.tempo * 0.5; return; }
       p.lance = true;
       if (this.danger > 1 && this.n > 4 && p.prep === undefined && Math.random() < dt * 5 * g.punit) { c.evt('esquive'); this.plan = null; return; }
-      if (p.prep === undefined && c.chargeN >= p.but) {
+      if (p.prep === undefined && c.chargeN >= Math.min(p.but, c.chargeMax)) {
         const v = this.vise(1, 60); p.visee = v.a; p.prep = 0.09;
       }
       if (p.prep !== undefined) { p.prep -= dt; if (p.prep <= 0) { c.evt('haut'); this.plan = null; this.tirDans = g.tempo * hasard(0.7, 1.3); } }
@@ -238,11 +239,14 @@ export class IA {
       if (Math.random() < g.punit) { this.plan = { type: 'tir', visee: this.vise(0, 60).a, prep: 0.07 }; return; }
     }
     if (this.tirDans > 0) return;
+    // à court, un bon joueur laisse revenir quelques munitions
+    if (f.mun < 1) this.sec = this.n > 3; else if (f.mun >= c.P.mun * 0.5) this.sec = false;
+    if (this.sec) return;
     this.tirDans = g.tempo * hasard(0.6, 1.4);
-    let pc = g.charge + (this.n > 4 ? this.contresVus * 0.14 : 0);
-    if (e.p > 70 && this.n > 3) pc += 0.3; // au-dessus, une charge peut éjecter
+    let pc = g.charge + (this.n > 4 ? this.contresVus * 0.06 : 0);
+    pc += g.acheve * clamp((e.p - 50) / 50, 0, 1.4); // au-dessus, une charge peut éjecter
     if (this.danger > 0.6 && this.n > 3) pc *= 0.3;
-    if (Math.random() < pc) { c.evt('bas'); this.plan = { type: 'charge', but: this.n < 4 ? hasard(0.2, 1) : hasard(SEUIL_LOURD + 0.1, 1) }; return; }
+    if (c.chargeMax > (this.n < 4 ? 0 : SEUIL_LOURD + 0.1) && Math.random() < pc) { c.evt('bas'); this.plan = { type: 'charge', but: e.p > 90 && this.n > 1 ? hasard(0.6, 1) : this.n < 4 ? hasard(0.2, 1) : hasard(SEUIL_LOURD + 0.1, 1) }; return; }
     if (f.mun < 1) return;
     const v = this.vise(0, 46);
     if (!v.bon && this.n > 5 && Math.random() < 0.5) { this.tirDans = 0.12; return; }

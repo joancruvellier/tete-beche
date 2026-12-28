@@ -68,10 +68,11 @@ function peinsFigure(c, id, couleur, taille) {
   const d = Math.min(3, devicePixelRatio || 1), w = c.clientWidth, h = c.clientHeight; c.width = w * d; c.height = h * d;
   const x = c.getContext('2d'); x.scale(d, d); const u = Math.min(w, h) * taille; x.translate(w / 2, h / 2 + 4 * u); figure(x, id, u, couleur);
 }
+const dec = (v) => v.toFixed(1).replace('.', ',');
 function dessineChoix() {
   const id = choixJ.perso, P = PERSOS[id], balle = typeCourant() === 'balle'; theme(id);
   $('#choix .nom').innerHTML = svg(P.nom, { ep: 1.2 }); $('#choix .role').textContent = balle ? 'En mode balle, tous jouent pareil.' : P.role; peinsFigure($('#choix .grande'), id, P.vif, 0.0098);
-  $('#choix .coups').innerHTML = balle ? '<dt>Taper</dt><dd>Renvoie la balle.</dd><dt>Chargé</dt><dd>La renvoie plus fort.</dd>' : `<dt>Tir</dt><dd>${P.texte}</dd><dt>Chargé</dt><dd>Le même, en plus gros.</dd>`;
+  $('#choix .coups').innerHTML = balle ? '<dt>Taper</dt><dd>Renvoie la balle.</dd><dt>Chargé</dt><dd>La renvoie plus fort.</dd>' : `<dt>Tir</dt><dd>${P.texte}</dd><dt>Chargé</dt><dd>Le même, en plus gros, prêt en ${dec(P.tCharge)} s.</dd><dt>Munitions</dt><dd>${P.mun}, une toutes les ${dec(P.recharge)} s.</dd>`;
   const g = $('#grille-perso'); if (!g.children.length) tuiles(g, id); else peinsTuiles(g, id);
   $('#note-choix').textContent = pvp ? (pvp.adv ? `L’autre joueur a choisi ${PERSOS[pvp.adv].nom}.` : 'L’autre joueur choisit.') : palmares[clePal(id)] ? `Niveau ${palmares[clePal(id)]} battu avec ce kaiju.` : '';
   $('#choix h2').innerHTML = svg(balle ? 'balle' : 'duel', { ep: 1.15 });
