@@ -2,7 +2,7 @@
 // qu'un humain : les tirs déjà entrés chez elle et la silhouette adverse, vus avec
 // un temps de réaction. Elle ne lit ni tes touches, ni ton terrain.
 import { ecarts } from './persos.js';
-import { W, H, HAUT_MIN, TRANSIT, VIT, VIT_TIR, NOYAU, SEUIL_LOURD, CONTRE, RB, VCONTRE, BUT, clamp, lerp, hasard, replie } from './const.js';
+import { W, H, HAUT_MIN, TRANSIT, VIT, VIT_TIR, NOYAU, SEUIL_LOURD, CONTRE, RB, FRAPPE, PENTE, POINTS, CENTRE, SEUIL_CHARGE, clamp, lerp, hasard, replie } from './const.js';
 
 //             1     2     3     4     5     6     7     8     9
 const T = {
@@ -19,9 +19,10 @@ const T = {
   tempo:    [4.6, 2.0, 1.35, 0.92, 0.68, 0.49, 0.42, 0.37, 0.29],  // s entre deux attaques
   punit:    [0,    0.05, 0.12, 0.22, 0.35, 0.50, 0.66, 0.82,  0.95],  // interrompt une charge
   vitesse:  [0.28, 0.5, 0.66, 0.8, 0.88, 0.95, 1, 1, 1],     // ampleur des déplacements
-  balleC:   [0,    0.1,  0.2,  0.3,  0.42, 0.55, 0.68, 0.82,  0.95], // mode balle : contre la balle
-  balleP:   [0,    0.05, 0.1,  0.2,  0.3,  0.45, 0.65, 0.85,  1.1],  // mode balle : s d'avance sur sa trajectoire
-  balleV:   [1,    0.85, 0.7,  0.5,  0.35, 0.22, 0.12, 0.06,  0.02], // mode balle : choisit mal le côté du renvoi
+  balleF:   [0.62, 0.69, 0.75, 0.81, 0.86, 0.91, 0.95, 0.98,  1],    // mode balle : frappe au bon moment
+  balleP:   [0.1,  0.2,  0.3,  0.45, 0.6,  0.8,  1.1,  1.5,   2],    // mode balle : s d'avance sur sa trajectoire
+  balleX:   [62,   52,   44,   35,   27,   19,   12,   6,     2],    // mode balle : erreur de placement
+  balleQ:   [0,    0.05, 0.15, 0.3,  0.45, 0.6,  0.75, 0.88,  1],    // mode balle : vise l'endroit le plus dur à défendre
   cadence:  [0.30, 0.24, 0.19, 0.15, 0.12, 0.095,0.075,0.06,  0.05],  // s entre deux décisions
 };
 export const NOMS_NIVEAUX = ['Endormi', 'Distrait', 'Débutant', 'Amateur', 'Joueur', 'Solide', 'Rusé', 'Féroce', 'Impitoyable'];
@@ -52,8 +53,7 @@ export class IA {
     if (!c.actif || f.mort > 0 || f.vies <= 0) { c.entree.ax = c.entree.ay = 0; this.plan = null; return; }
     this.prochain -= dt;
     if (this.prochain <= 0) { this.prochain = g.cadence * hasard(0.8, 1.2); this.menaces = this.lisMenaces(); this.bouge(); }
-    this.defends(dt);
-    this.attaque(dt);
+    if (c.type === 'balle') this.joueBalle(dt); else { this.defends(dt); this.attaque(dt); }
 
     // comme un humain, elle doit incliner pour viser : l'inclinaison est tenue pendant le tir
     if (this.plan?.visee != null) this.tenue = { a: this.plan.visee, t: 0.03 };
@@ -93,10 +93,9 @@ export class IA {
     let enFace = c.perso === 'roc' || c.perso === 'chimere' ? W / 2 : clamp(W - cible.x + Math.sin(this.derive * 0.7) * (this.n < 3 ? 25 : 50), 60, W - 60);
     const b = c.balle, balle = c.type === 'balle';
     if (balle) {
-      // sous la balle quand elle est chez moi, sinon devant mon but, un peu décalé vers elle
-      if (b) { const q = this.croise(b, vit); enFace = clamp(q.x + clamp((q.x - W / 2) * 0.12, -14, 14), 30, W - 30); yRepos = clamp(q.y + (f.contreCd > 0.15 ? 60 : 78), HAUT_MIN + 10, H - 30); } else {
-        enFace = clamp(cible.b ? W / 2 + (W / 2 - cible.b[0]) * 0.75 : W / 2, 70, W - 70); yRepos = H * 0.7;
-      }
+      // là où la balle va passer si elle est chez moi, sinon au milieu, un peu décalé vers elle
+      yRepos = H * 0.74;
+      if (b) { enFace = clamp(this.prevois(b, f.y, g.balleP) + (this.suivi(b).ex) * g.balleX, 30, W - 30); if (b.y > f.y - 10 && b.vy > 0) yRepos = H - 40; } else enFace = clamp(cible.b ? W / 2 + (W / 2 - cible.b[0]) * 0.4 : W / 2, 70, W - 70);
     }
     const kx = balle ? 0.5 : 0.16, ky = balle ? 0.4 : 0.3;
     let mieux = null, score = 1e9, danger = 0;
@@ -127,27 +126,44 @@ export class IA {
     this.dir = danger < 0.05 && loin < 24 && this.n > 2 ? [mieux[0] * 0.3, mieux[1] * 0.3] : mieux;
   }
 
-  // De quel côté renvoyer la balle : celui qui la fait arriver au but adverse, loin du kaiju d'en face.
-  cote(b) {
-    const f = this.c.f; let mieux = 1, note = 1e9;
-    for (const d of [-1, 1]) {
-      const v = Math.max(VCONTRE, Math.hypot(b.vx, b.vy) * CONTRE.mult), a = clamp(d * 0.5 + clamp((b.x - f.x) / 60, -1, 1) * 0.35, -0.9, 0.9);
-      const x = replie(b.x + Math.tan(a) * (b.y + H), RB), n = Math.max(0, Math.abs(x - W / 2) - BUT / 2) - Math.abs(W - x - this.vu.x) * 0.25 + (v > 700 ? 0 : 5 * Math.random());
-      if (n < note) { note = n; mieux = d; }
-    }
-    return Math.random() < this.g.balleV ? Math.sign(hasard(-1, 1)) : mieux;
+  // Ce que ce niveau fera de la balle qui arrive : tiré une fois par passage.
+  suivi(b) { return (b._ia ??= { ex: hasard(-1, 1), rate: Math.random() > this.g.balleF, charge: Math.random() < this.g.charge * 1.5, prof: hasard(-0.35, 0.45), t: this.t, fait: false }); }
+
+  // Abscisse de la balle quand elle passera à la hauteur y, pour qui ne sait prévoir que « avance » secondes.
+  prevois(b, y, avance) {
+    const d = Math.max(0, y - b.y), v = Math.max(1, b.vy), t = Math.min(avance, (Math.sqrt(v * v + 2 * PENTE * d) - v) / PENTE);
+    return replie(b.x + b.vx * t, RB);
   }
 
-  // Premier endroit où je peux être sous la balle avant elle, aussi loin que ce niveau sait prévoir.
-  croise(b, vit) {
-    const f = this.c.f; let x = b.x, y = b.y, vx = b.vx, vy = b.vy;
-    for (let t = 0.05; t <= this.g.balleP; t += 0.05) {
-      vy += 5; x += vx * 0.05; y += vy * 0.05;
-      if ((x < RB && vx < 0) || (x > W - RB && vx > 0)) vx *= -0.9;
-      if (y < RB || y > H - RB) break;
-      if (Math.hypot(x - f.x, y + 60 - f.y) < vit * t) break;
+  // Inclinaison qui envoie la balle là où elle rapporte, loin du kaiju d'en face.
+  viseBalle(b, n) {
+    const g = this.g; let best = 0, note = -1e9;
+    for (let i = -10; i <= 10; i++) {
+      const a = i / 10, v = lerp(...FRAPPE.vite, n), x = W - replie(b.x + Math.tan(a * FRAPPE.angle) * (b.y + H), RB);
+      if (Math.cos(a * FRAPPE.angle) * v < 330) continue;
+      const pts = Math.abs(x - W / 2) < CENTRE / 2 ? POINTS.centre : POINTS.cote, q = Math.abs(x - this.vu.x) * g.balleQ + pts * 12 + Math.random() * 90 * (1.15 - g.balleQ);
+      if (q > note) { note = q; best = a; }
     }
-    return { x, y };
+    return clamp(best + hasard(-1, 1) * g.visee * 0.6, -1, 1);
+  }
+
+  joueBalle(dt) {
+    const c = this.c, f = c.f, g = this.g, b = c.balle;
+    if (this.coup) { // le geste est décidé : incliner, puis lâcher
+      const p = this.coup; this.tenue = { a: p.a, t: 0.03 };
+      if ((p.t -= dt) <= 0) { if (!f.presse) c.evt('bas'); c.evt('haut'); this.coup = null; }
+      return;
+    }
+    if (!b) return;
+    const a = this.suivi(b);
+    if (a.fait || this.t - a.t < g.reac * 0.7 || b.vy < 0) return;
+    const dy = f.y - b.y, tps = dy / Math.max(60, b.vy), pres = Math.abs(b.x + b.vx * Math.max(0, tps) - f.x) < 60;
+    if (a.charge && !f.presse && pres && tps > 0.1 && tps < FRAPPE.charge + SEUIL_CHARGE) c.evt('bas');
+    const but = dy < a.prof * 60 + 14; // un peu avant, ou un peu après son passage
+    if (a.rate ? dy < 115 : but && c.aPortee) {
+      // raté : il frappe trop tôt, dans le vide
+      a.fait = true; this.coup = { a: this.viseBalle(b, c.chargeN), t: a.rate ? 0 : 0.05 };
+    }
   }
 
   defends(dt) {
@@ -157,18 +173,6 @@ export class IA {
       this.contreT.t -= dt;
       if (this.contreT.t <= 0) { const d = this.contreT.d; this.contreT = null; if (this.plan) this.plan = null; c.evt('contre', d); }
       return;
-    }
-    // la balle arrive sur moi : la contrer
-    const b = c.balle;
-    if (b && f.contreCd <= 0) {
-      const a = (b._ia ??= { contre: Math.random() < g.balleC, tc: Math.abs(hasard(-1, 1) * g.pif), t0: this.t });
-      const dx = f.x - b.x, dy = f.y - b.y, d = Math.hypot(dx, dy) || 1, v = ((b.vx - f.vx) * dx + (b.vy - f.vy) * dy) / d;
-      if (this.t - a.t0 > g.reac * 0.7) {
-        if (a.contre && v > 0 && (d - CONTRE.R - RB) / Math.max(v, 1) < 0.06) { a.contre = false; this.contreT = { t: a.tc, d: this.cote(b) }; return; }
-        if (!a.contre && !a.relance && d < CONTRE.R + RB) { a.relance = true; a.contre = Math.random() < g.balleC * 0.5; }
-        // elle m'échappe vers le but : foncer dessus
-        if (!a.fonce && b.vy > 120 && b.y > f.y - 40 && Math.abs(dx) > 60 && f.esqCd <= 0) { a.fonce = true; if (Math.random() < g.esquive) { c.evt('esquive'); return; } }
-      }
     }
     for (const m of this.menaces) {
       const p = m.p, a = m.a;
@@ -211,7 +215,6 @@ export class IA {
 
   attaque(dt) {
     const c = this.c, f = c.f, g = this.g, e = this.vu;
-    if (c.type === 'balle') return; // pas d'attaque dans ce mode
     const occupe = f.contreT > 0 || this.contreT;
     if (this.plan) {
       const p = this.plan;

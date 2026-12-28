@@ -1,7 +1,7 @@
 // Rendu du match : mon terrain noir, la fenêtre adverse en aplat vif, des formes pleines, sans halo ni dégradé.
 // Ce qu'on voit d'un tir est exactement ce qui touche, et seul le noyau d'un kaiju est touchable.
 // Un code à retenir : ce qui est blanc est lourd, et casse un contre.
-import { W, H, FEN, TRANSIT, RAYON, ECH, CONTRE, SEUIL_LOURD, BUT, RB, clamp, lerp, hasard, replie } from './const.js';
+import { W, H, FEN, TRANSIT, RAYON, ECH, CONTRE, SEUIL_LOURD, POINTS, CENTRE, RB, FRAPPE, clamp, lerp, hasard, replie } from './const.js';
 import { PERSOS, SOL, calibre, ecarts } from './persos.js';
 import { ecris, largeur } from './glyphes.js';
 import { figure, grains } from './figures.js';
@@ -20,7 +20,7 @@ export class Rendu {
   raz() {
     this.part = []; this.anneaux = []; this.mots = []; this.fantomes = []; this.murs = [];
     this.tr = 0; this.kx = this.ky = 0; this.flash = { a: 0, c: BLANC }; this.flashF = { a: 0, c: BLANC };
-    this.impact = 0; this.zoom = 1; this.zx = W / 2; this.zy = H / 2; this.sq = 0; this.recul = 0; this.mal = 0; this.dash = 0; this.bosse = 0; this.fond = 0;
+    this.impact = 0; this.zoom = 1; this.zx = W / 2; this.zy = H / 2; this.sq = 0; this.recul = 0; this.mal = 0; this.dash = 0; this.bosse = 0;
     this.pctVu = 0; this.pctBosse = 0; this.advPct = 0; this.advBosse = 0; this.advMal = 0; this.advTir = 0; this.av = null; this.ab = null;
   }
   couleurs(moi, adv) {
@@ -93,12 +93,11 @@ export class Rendu {
         this.zoomFatal = false; vibre([120, 40, 220]); break;
       case 'reapparait': S.retour(); this.anneau(x, y, 90, 30, 0.3, this.cm, 4); break;
       // --- balle ---
-      case 'frappeBalle': S.contre(1); S.balle(clamp(fx.v / 900, 0.5, 1)); this.secoue(0.22, 0, -8); this.bosse = 1; this.sq = -0.7; vibre(34); break;
-      case 'balleMur': S.rebond(x, 0.55); if (fx.h) this.fond = 1; else this.murs.push({ x, y, t: 0, c: BLANC }); if (fx.v > 420) this.secoue(0.06, fx.h ? 0 : mur ? -3 : 3); break;
-      case 'balleCorps': S.balle(clamp(fx.v / 900, 0.1, 0.6)); this.bosse = 0.5; this.sq = 0.5; this.secoue(fx.v / 5000); vibre(fx.v > 500 ? 40 : 12); break;
+      case 'frappeBalle': S.balle(0.45 + fx.n * 0.55); if (fx.n > SEUIL_LOURD) S.contre(2); this.secoue(0.12 + fx.n * 0.2, 0, -5 - fx.n * 8); this.bosse = 1; this.sq = -0.7; vibre(20 + fx.n * 40); break;
+      case 'balleMur': S.rebond(x, 0.55); this.murs.push({ x, y, t: 0, c: BLANC }); break;
       case 'balleEntre': case 'balleSort': S.passe(); this.murs.push({ x, y: 0, t: 0, c: BLANC, h: 1 }); break;
-      case 'but': S.but(false); this.eclair(this.ca, 1); this.secoue(0.9, 0, 26); this.eclateBalle(x, H, -340); this.mot('but', W / 2, H * 0.24, this.ca, 54); vibre([110, 40, 160]); break;
-      case 'advBut': { const X = this.loin(x, H)[0]; S.but(true); this.eclairF(BLANC, 1); this.eclair(this.cm, 0.6); this.secoue(0.6, 0, -18); this.eclateBalle(X, -this.fen + 24, 160); this.mot('but', W / 2, H * 0.24, this.cm, 54); vibre([40, 30, 40, 30, 80]); break; }
+      case 'but': S.but(false); this.eclair(this.ca, 1); this.secoue(0.9, 0, 26); this.eclateBalle(x, H, -340); this.mot(`+${fx.pts}`, W / 2, H * 0.24, this.ca, 72); vibre([110, 40, 160]); break;
+      case 'advBut': { const X = this.loin(x, H)[0]; S.but(true); this.eclairF(BLANC, 1); this.eclair(this.cm, 0.6); this.secoue(0.6, 0, -18); this.eclateBalle(X, -this.fen + 24, 160); this.mot(`+${fx.pts}`, W / 2, H * 0.24, this.cm, 72); vibre([40, 30, 40, 30, 80]); break; }
       // --- ce qui se passe chez l'autre ---
       case 'advTouche': {
         const k = clamp(fx.dmg / 24, 0.12, 1), [X, Y] = this.loin(x, y);
@@ -142,7 +141,7 @@ export class Rendu {
     const f = m.f, dec = (k, v) => { this[k] *= Math.exp(-v * dt); };
     this.tr = Math.max(0, this.tr - dt * 1.7); dec('kx', 13); dec('ky', 13); this.flash.a *= Math.exp(-9 * dt); this.flashF.a *= Math.exp(-8 * dt);
     this.impact = Math.max(0, this.impact - dt); this.mal = Math.max(0, this.mal - d); this.dash = Math.max(0, this.dash - d); this.advMal = Math.max(0, this.advMal - dt);
-    dec('sq', 9); dec('recul', 11); dec('pctBosse', 8); dec('advBosse', 8); dec('advTir', 10); dec('bosse', 9); dec('fond', 7);
+    dec('sq', 9); dec('recul', 11); dec('pctBosse', 8); dec('advBosse', 8); dec('advTir', 10); dec('bosse', 9);
     this.pctVu += (f.pct - this.pctVu) * (1 - Math.exp(-14 * dt));
     const zv = this.zoomFatal && m.ralenti > 0 ? 1.22 : 1; if (!(m.ralenti > 0)) this.zoomFatal = false;
     if (zv > 1) { this.zx = lerp(this.zx, clamp(f.x, 90, W - 90), 0.2); this.zy = lerp(this.zy, clamp(f.y, 200, H), 0.2); }
@@ -190,13 +189,15 @@ export class Rendu {
     const danger = f.lance && f.ky > 260 && Math.sin(this.t * 40) > 0;
     c.fillStyle = '#000000'; c.fillRect(-60, H, W + 120, bas - H);
     if (this.balle) {
-      // mon but : l'ouverture, entre deux montants
-      const g = W / 2 - BUT / 2, d = W / 2 + BUT / 2, e = 4 + this.fond * 6, proche = m.balle ? clamp((m.balle.y - H * 0.45) / (H * 0.4), 0, 1) : 0;
-      c.fillStyle = this.fond > 0.1 ? BLANC : this.cm; c.fillRect(-60, H - e / 2, g + 60, e); c.fillRect(d, H - e / 2, W + 60 - d, e);
-      c.fillStyle = mix(SOL, this.ca, 0.25 + proche * 0.6); c.fillRect(g, H, BUT, bas - H);
-      c.fillStyle = BLANC; c.fillRect(g - 3, H - 10, 6, 22); c.fillRect(d - 3, H - 10, 6, 22);
+      // le fond : trois zones, et ce qu'elles donnent à l'adversaire ; celle sous la balle s'éclaire
+      const g = W / 2 - CENTRE / 2, d = W / 2 + CENTRE / 2, b = m.balle, sous = b && b.vy > 0 && b.y > H * 0.4 ? (b.x < g ? 0 : b.x > d ? 2 : 1) : -1;
+      [[-60, g, g / 2, POINTS.cote], [g, d, W / 2, POINTS.centre], [d, W + 60, W - g / 2, POINTS.cote]].forEach(([x0, x1, xm, n], i) => {
+        c.fillStyle = mix(SOL, this.ca, i === sous ? 1 : i === 1 ? 0.62 : 0.36); c.fillRect(x0, H - 6, x1 - x0, bas - H + 6);
+        ecris(c, n, xm, H - 34, 20, { aligne: 'c', couleur: mix(SOL, this.ca, i === sous ? 1 : 0.55), ep: 1.25 });
+      });
+      c.fillStyle = BLANC; c.fillRect(g - 2, H - 14, 4, 24); c.fillRect(d - 2, H - 14, 4, 24);
     } else { c.fillStyle = danger ? BLANC : this.cm; c.fillRect(-60, H - (danger ? 5 : 2), W + 120, danger ? 10 : 4); }
-    this.pastilles(c, this.balle ? P.manches[P.idx] : f.vies, P.cible, 20, H - 21, this.balle ? 5 : 6, this.balle ? 15 : 19, this.cm, mix(SOL, this.cm, 0.4));
+    if (!this.balle) this.pastilles(c, f.vies, P.cible, 20, H - 21, 6, 19, this.cm, mix(SOL, this.cm, 0.4));
 
     for (const w of this.murs) { const q = 1 - w.t / 0.2; c.fillStyle = w.c; if (w.h) c.fillRect(w.x - 24 * q, 0, 48 * q, 5); else c.fillRect(w.x < 9 ? 0 : W - 6, w.y - 34 * q, 6, 68 * q); }
     this.visee(c, m);
@@ -217,14 +218,14 @@ export class Rendu {
     for (const w of this.mots) { const e = Math.min(1, w.t / 0.09), h = w.h * (1.6 - 0.6 * e); if (w.t < 0.8 || Math.sin(w.t * 90) > 0) ecris(c, w.txt, w.x, w.y - w.t * 14 - h / 2, h, { aligne: 'c', couleur: w.c, ep: 1.35 }); }
   }
 
-  // Où partira le tir : un trait court au repos, des points jusqu'au bord pendant la charge.
+  // Où partira le tir, ou la balle : un trait court au repos, des points jusqu'au bord pendant la charge.
   visee(c, m) {
-    const f = m.f; if (this.balle || f.mort > 0 || f.vies <= 0 || !m.actif) return;
+    const f = m.f; if (f.mort > 0 || f.vies <= 0 || !m.actif) return;
     const n = m.chargeN, ax = clamp(m.entree.ax, -1, 1);
     if (!n && Math.abs(ax) < 0.08) return;
     c.fillStyle = n > SEUIL_LOURD ? BLANC : this.cm;
-    for (const e of ecarts(m.P)) {
-      const a = ax * m.P.angle + e, s = Math.sin(a), q = -Math.cos(a);
+    for (const e of this.balle ? [0] : ecarts(m.P)) {
+      const a = ax * (this.balle ? FRAPPE.angle : m.P.angle) + e, s = Math.sin(a), q = -Math.cos(a);
       if (n > 0) for (let l = 90 + ((this.t * 60) % 22); f.y + q * l > 4; l += 22) this.disque(c, replie(f.x + s * l, 4), f.y + q * l, 2, c.fillStyle);
       else { c.strokeStyle = this.cm; c.lineWidth = 3; c.lineCap = 'butt'; c.beginPath(); c.moveTo(f.x + s * 46, f.y + q * 46); c.lineTo(f.x + s * 56, f.y + q * 56); c.stroke(); }
     }
@@ -239,7 +240,12 @@ export class Rendu {
     // copies nettes derrière lui quand il vole ou esquive
     if (f.lance || this.dash > 0) { const tx = f.lance ? f.kx * 0.02 : f.dx * 0.024, ty = f.lance ? f.ky * 0.02 : f.dy * 0.024; for (let i = 3; i > 0; i--) { c.save(); c.translate(x - tx * i, y - ty * i); figure(c, m.perso, ECH, mix(SOL, f.lance ? this.ca : this.cm, 0.5 - i * 0.13), null); c.restore(); } }
     // la charge : le tir grossit devant lui, puis devient blanc quand il casse un contre
-    if (n > 0) for (const e of ecarts(m.P)) { const p = calibre(m.P, n), R = 42 + (p.k === 'losange' ? p.r * 1.45 : p.r + (p.k === 'trait' ? p.l : 0)); this.tir(c, { ...p, x: x + Math.sin(e) * R, y: y - Math.cos(e) * R, vx: Math.sin(e), vy: -Math.cos(e), id: 0 }, eclair ? SOL : lourd ? BLANC : this.cm); }
+    if (n > 0 && !this.balle) for (const e of ecarts(m.P)) { const p = calibre(m.P, n), R = 42 + (p.k === 'losange' ? p.r * 1.45 : p.r + (p.k === 'trait' ? p.l : 0)); this.tir(c, { ...p, x: x + Math.sin(e) * R, y: y - Math.cos(e) * R, vx: Math.sin(e), vy: -Math.cos(e), id: 0 }, eclair ? SOL : lourd ? BLANC : this.cm); }
+    // à la balle : le cercle où ma frappe touche ; il s'éclaire quand elle est à portée, et se remplit avec la charge
+    if (this.balle) {
+      this.cercle(c, x, y, CONTRE.R, m.aPortee ? BLANC : mix(SOL, this.cm, 0.4), m.aPortee ? 3 : 2);
+      if (n > 0) { c.strokeStyle = lourd ? BLANC : this.cm; c.lineWidth = 6; c.lineCap = 'butt'; c.beginPath(); c.arc(x, y, CONTRE.R, -Math.PI / 2 - n * Math.PI, -Math.PI / 2 + n * Math.PI); c.stroke(); }
+    }
     // munitions : des points en arc derrière lui ; celle qui se recharge grossit
     const N = this.balle ? 0 : m.P.mun, sill = Math.PI / 2 + clamp(f.vx / 300, -1, 1) * 0.7;
     for (let i = 0; i < N; i++) { const a = sill + (i - (N - 1) / 2) * 0.24, q = clamp(f.mun - i, 0, 1), R = 46; this.disque(c, x + Math.cos(a) * R, y + Math.sin(a) * R, q >= 1 ? 3 : 1 + q * 1.4, eclair ? SOL : q >= 1 ? this.cm : mix(SOL, this.cm, 0.45)); }
@@ -249,9 +255,9 @@ export class Rendu {
     c.scale(1 + this.sq * 0.3, (1 - this.sq * 0.24) * (1 - this.recul * 0.16));
     figure(c, m.perso, ECH, coul); c.restore();
     // contre : un arc à la taille réelle de la zone
-    if (f.contreT > 0) {
+    if (f.contreT > 0 && !(this.balle && f.contreOk)) {
       const q = f.contreT / CONTRE.duree, a = -Math.PI / 2 + f.contreDir * 0.45, o = 1.35 * (0.6 + 0.4 * q);
-      this.cercle(c, x, y, CONTRE.R, eclair ? SOL : mix(SOL, this.cm, 0.4), 2);
+      if (!this.balle) this.cercle(c, x, y, CONTRE.R, eclair ? SOL : mix(SOL, this.cm, 0.4), 2);
       c.strokeStyle = eclair ? SOL : BLANC; c.lineWidth = 8; c.lineCap = 'butt'; c.beginPath(); c.arc(x, y, CONTRE.R, a - o, a + o); c.stroke();
     }
   }
@@ -279,9 +285,10 @@ export class Rendu {
     const P = this.partie, encre = mix(this.ca, SOL, 0.4);
     if (this.balle) {
       this.score(c, P.manches[1 - P.idx], W / 2, -this.fen * 0.42, Math.min(76, this.fen * 0.5), mix(this.ca, SOL, 0.2));
-      // son but, tout au fond
-      const [g0, y] = this.loin(W / 2 + BUT / 2, H), [d0] = this.loin(W / 2 - BUT / 2, H), [l0] = this.loin(W, H), [l1] = this.loin(0, H);
-      c.fillStyle = SOL; c.fillRect(l0, y - 2, g0 - l0, 4); c.fillRect(d0, y - 2, l1 - d0, 4); c.fillStyle = BLANC; c.fillRect(g0 - 2, y - 6, 4, 14); c.fillRect(d0 - 2, y - 6, 4, 14);
+      // ses trois zones, tout au fond : c'est là que je marque
+      const [a0, y] = this.loin(W, H), [a1] = this.loin(W / 2 + CENTRE / 2, H), [a2] = this.loin(W / 2 - CENTRE / 2, H), [a3] = this.loin(0, H);
+      c.fillStyle = mix(this.ca, SOL, 0.55); c.fillRect(a0, y - 5, a3 - a0, 7); c.fillStyle = SOL; c.fillRect(a1, y - 5, a2 - a1, 7);
+      for (const [x, n] of [[(a0 + a1) / 2, POINTS.cote], [(a1 + a2) / 2, POINTS.centre], [(a2 + a3) / 2, POINTS.cote]]) ecris(c, n, x, y + 7, 11, { aligne: 'c', couleur: n === POINTS.centre ? SOL : mix(this.ca, SOL, 0.55), ep: 1.25 });
     } else this.pourcent(c, this.advPct, W / 2, -this.fen * 0.46, Math.min(76, this.fen * 0.5), this.advBosse, mix(this.ca, SOL, 0.2 + clamp(this.advPct / 130, 0, 1) * 0.3 + this.advBosse * 0.3));
     // tirs que je viens d'envoyer : on les perd vite de vue
     for (const f of this.fantomes) { if (f.t < 0) continue; const [x, y, s] = this.loin(W - replie(f.x + f.vx * f.t, f.r), f.vy * f.t); this.disque(c, x, y, f.r * s * (1 - f.t / 0.5), BLANC); }
@@ -289,12 +296,12 @@ export class Rendu {
       let [x, y, s] = this.loin(this.av.x, this.av.y); const u = ECH * LOIN * s, r = RAYON * LOIN * s;
       if (this.advMal > 0) x += Math.sin(this.t * 90) * 4;
       // il charge : son tir grossit devant lui ; blanc = il casse un contre
-      if (e.c > 0) this.disque(c, x, y + r * 1.75, 4 + e.c * 8, e.c > SEUIL_LOURD ? BLANC : SOL);
+      if (e.c > 0 && this.balle) this.cercle(c, x, y, r + 10, e.c > SEUIL_LOURD ? BLANC : SOL, 2 + e.c * 3); else if (e.c > 0) this.disque(c, x, y + r * 1.75, 4 + e.c * 8, e.c > SEUIL_LOURD ? BLANC : SOL);
       if (!(e.i && Math.sin(this.t * 30) > 0)) { c.save(); c.translate(x, y - this.advTir * 5); c.rotate(Math.PI); figure(c, this.pa, u, this.advMal > 0 ? BLANC : SOL); c.restore(); }
       if (e.g) { c.strokeStyle = BLANC; c.lineWidth = 5; c.beginPath(); c.arc(x, y, r + 12, 0.4, Math.PI - 0.4); c.stroke(); }
     }
     if (this.ab) { const [x, y, s] = this.loin(this.ab.x, this.ab.y); this.disque(c, x, y, RB * s + 3, SOL); this.boule(c, x, y, RB * s, this.t * 2); }
-    this.pastilles(c, this.balle ? P.manches[1 - P.idx] : e.v, P.cible, W - 18, -16, this.balle ? 4.5 : 5, this.balle ? -13 : -15, SOL, encre);
+    if (!this.balle) this.pastilles(c, e.v, P.cible, W - 18, -16, 5, -15, SOL, encre);
     if (this.flashF.a > 0.01) { c.globalAlpha = this.flashF.a; c.fillStyle = this.flashF.c; c.fillRect(-60, -h, W + 120, h); c.globalAlpha = 1; }
     this.dessus(c); // ce qui est né dans la fenêtre
     c.restore();

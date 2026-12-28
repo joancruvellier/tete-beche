@@ -10,14 +10,14 @@ export const SEUIL_CHARGE = 0.17; // en dessous : tir ; au-dessus : charge
 export const SEUIL_LOURD = 0.35;  // part de charge à partir de laquelle l'attaque casse un contre
 export const CHARGE_MAX_TENUE = 2.4;
 // communs aux 8 persos : seules leurs attaques diffèrent
-export const VIT = 222;           // vitesse de déplacement
+export const VIT = 249;           // vitesse de déplacement
 export const NOYAU = 7;           // rayon touchable : le noyau, seul endroit où un tir fait mal
 export const ECH = NOYAU / 9;      // taille d'un kaiju à l'écran (le noyau fait 9 dans son dessin)
 export const RAYON = 24;          // son corps : murs et balle
 export const CONTRE = { duree: 0.28, R: 52, mult: 1.3 };
 export const FREIN = 3.4;      // amortissement du recul (1/s)
 export const VIES = 2;         // un duel est un seul combat : on perd à la dernière vie
-export const VIT_TIR = 1.32;    // réglages globaux de rythme
+export const VIT_TIR = 1.06;    // vitesse de tous les tirs
 // Recul : la formule de Super Smash Bros. Ultimate, pour un poids de 100.
 //   p : % après le coup ; d : dégâts du coup ; croissance et base : une paire par type de tir
 // Comme dans Smash, la distance suit le carré du recul. Éjecter depuis le milieu du terrain demande un recul de 160 environ.
@@ -29,14 +29,13 @@ export const DMG_MAX = 28;      // un seul projectile n'enlève jamais plus
 export const MORT_SUBITE = 25; // s sans éjection : ensuite le % monte tout seul, pour les deux
 
 // mode balle
-export const BUTS = 3;            // premier arrivé
-export const BUT = 170;           // largeur de l'ouverture au fond du terrain
+export const POINTS = { centre: 5, cote: 3 }; // au fond de chaque terrain : une zone au milieu, une de chaque côté
+export const CENTRE = 134;        // largeur de la zone du milieu
+export const SCORE = 15;          // points à atteindre
 export const RB = 24;             // rayon de la balle
-export const VCORPS = 430;        // vitesse maximale donnée par le corps ; le contre frappe plus fort
-export const VCONTRE = 560;       // vitesse minimale donnée par un contre
-export const PENTE = 105;          // la balle glisse vers le fond du terrain où elle se trouve...
-export const PENTE_PLUS = 19;      // ... de plus en plus fort tant que personne ne marque
-export const VB = 980;            // sa vitesse maximale
+export const FRAPPE = { duree: 0.16, rate: 0.28, vite: [500, 860], angle: 0.95, charge: 0.9 }; // la frappe : s pendant lesquelles elle touche, s perdues si elle rate, vitesse donnée (tape, charge pleine), angle maximal, s pour charger
+export const PENTE = 105;         // la balle glisse vers le fond du terrain où elle se trouve
+export const ELAN = [0.045, 1.1]; // les frappes accélèrent de 4,5 % par seconde d'échange, jusqu'à un peu plus du double
 
 export const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 export const lerp = (a, b, t) => a + (b - a) * t;

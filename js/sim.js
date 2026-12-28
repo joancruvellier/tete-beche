@@ -2,7 +2,7 @@
 // reçoit un tir est seul juge de l'esquive, donc jamais de « j'avais esquivé ! »
 // à cause du réseau. Les deux terrains ne se parlent que par messages (env / recoit),
 // que ce soit en mémoire (contre l'IA) ou par le réseau (PvP).
-import { W, H, HAUT_MIN, TRANSIT, SEUIL_CHARGE, SEUIL_LOURD, CHARGE_MAX_TENUE, FREIN, VIES, VIT, RAYON, NOYAU, CONTRE, VIT_TIR, DMG_MAX, RECUL, ETOURDI, recul, portee, MORT_SUBITE, BUT, RB, PENTE, PENTE_PLUS, VB, VCORPS, VCONTRE, clamp } from './const.js';
+import { W, H, HAUT_MIN, TRANSIT, SEUIL_CHARGE, SEUIL_LOURD, CHARGE_MAX_TENUE, FREIN, VIES, VIT, RAYON, NOYAU, CONTRE, VIT_TIR, DMG_MAX, RECUL, ETOURDI, recul, portee, MORT_SUBITE, POINTS, CENTRE, RB, FRAPPE, PENTE, ELAN, clamp, lerp } from './const.js';
 import { PERSOS, attaque } from './persos.js';
 
 const VMAX = 1420;
@@ -39,12 +39,12 @@ export class Cote {
     this.type = type;
     this.balle = balle ? { x: W / 2, y: H * 0.3, vx: 0, vy: 0, a: 0 } : null;
     this.entree = { ax: 0, ay: 0 };
-    this.stats = { tirs: 0, touches: 0, contres: 0, charges: 0, esquives: 0, pousses: 0, degats: 0, echange: 0 };
+    this.stats = { tirs: 0, touches: 0, contres: 0, charges: 0, esquives: 0, degats: 0, echange: 0 };
     this.f = {
       x: W / 2, y: H * 0.62, vx: 0, vy: 0, kx: 0, ky: 0, r: RAYON,
       pct: 0, vies: VIES, stun: 0, rec: 0, inv: 0, mort: 0,
       mun: this.P.mun, cdT: 0, presse: false, presseT: 0,
-      contreT: 0, contreCd: 0, contreDir: 0, contreOk: false,
+      contreT: 0, contreCd: 0, contreDir: 0, contreOk: false, frappeN: 0,
       esq: 0, esqCd: 0, dx: 0, dy: 0,
       tirN: 0, lance: false, fatal: false,
     };
@@ -59,7 +59,7 @@ export class Cote {
   get chargeN() {
     const f = this.f;
     if (!f.presse || f.presseT <= SEUIL_CHARGE) return 0;
-    return clamp((f.presseT - SEUIL_CHARGE) / this.P.tCharge, 0.01, 1);
+    return clamp((f.presseT - SEUIL_CHARGE) / (this.type === 'balle' ? FRAPPE.charge : this.P.tCharge), 0.01, 1);
   }
   get peutAgir() {
     const f = this.f;
@@ -156,7 +156,7 @@ export class Cote {
     if (f.mun < P.mun) f.mun = Math.min(P.mun, f.mun + dt / P.recharge);
     if (f.contreT > 0) {
       f.contreT -= dt;
-      if (f.contreT <= 0) { f.contreT = 0; if (!f.contreOk) f.rec = Math.max(f.rec, 0.17); }
+      if (f.contreT <= 0) { f.contreT = 0; if (!f.contreOk && this.type === 'duel') f.rec = Math.max(f.rec, 0.17); }
     }
 
     // suite d'une salve : un coup reçu l'interrompt
@@ -172,7 +172,7 @@ export class Cote {
       f.presseT += dt;
       if (avant === 0 && this.chargeN > 0) this.effet('chargeDebut', f.x, f.y);
       if (avant < 1 && this.chargeN >= 1) this.effet('chargePleine', f.x, f.y);
-      if (f.presseT > SEUIL_CHARGE + CHARGE_MAX_TENUE) this.relacheCharge();
+      if (this.type === 'duel' && f.presseT > SEUIL_CHARGE + CHARGE_MAX_TENUE) this.relacheCharge();
     }
     this.traiteEvts(dt);
 
@@ -180,7 +180,7 @@ export class Cote {
     const { ax, ay } = this.entree;
     let k = VIT;
     if (this.chargeN > 0) k *= 0.52;
-    if (f.contreT > 0) k *= 0.45;
+    if (f.contreT > 0 && this.type === 'duel') k *= 0.45;
     if (f.stun > 0) k *= 0.18;
     if (!this.actif) k = 0;
     const appr = 1 - Math.exp(-10 * dt);
@@ -216,8 +216,14 @@ export class Cote {
     for (const ev of this.evts) {
       ev.t += dt;
       const garde = () => { if (ev.t < TAMPON) reste.push(ev); };
+      if (this.type === 'balle' && ev.nom !== 'bas' && ev.nom !== 'annule') {
+        // une seule action dans ce mode : lâcher frappe, même si le doigt a glissé
+        if (ev.n == null) { if (!f.presse) continue; ev.n = this.chargeN; f.presse = false; }
+        if (!this.actif || f.contreCd > 0) garde(); else this.frappeBalle(ev.n);
+        continue;
+      }
       switch (ev.nom) {
-        case 'bas': if (this.type === 'balle') break; // pas d'attaque en mode balle
+        case 'bas':
           f.presse = true; f.presseT = 0; break;
         case 'annule': f.presse = false; break;
         case 'haut':
@@ -398,46 +404,38 @@ export class Cote {
   }
 
   // ---------- balle ----------
-  // Elle roule vers mon but tant qu'elle est chez moi. Le corps la pousse, le contre la frappe.
-  pasBalle(dt) {
-    const b = this.balle, f = this.f, frein = Math.exp(-0.22 * dt);
-    b.vy += (PENTE + this.duree * PENTE_PLUS) * dt; b.vx *= frein; b.vy *= frein;
-    b.x += b.vx * dt; b.y += b.vy * dt; b.a += (b.vx * 0.03 + 0.5) * dt;
-    if ((b.x < RB && b.vx < 0) || (b.x > W - RB && b.vx > 0)) { b.vx *= -0.9; b.x = clamp(b.x, RB, W - RB); b._ia = null; this.effet('balleMur', b.x < W / 2 ? 0 : W, b.y, { v: Math.abs(b.vx) }); }
+  // Elle glisse vers le fond de mon terrain et traverse mon kaiju. Seule une frappe la renvoie.
+  frappeBalle(n) {
+    const f = this.f;
+    f.contreT = FRAPPE.duree; f.contreCd = FRAPPE.duree + FRAPPE.rate; f.contreOk = false; f.frappeN = n;
+    f.contreDir = this.viseeX() * 2; this.stats.tirs++;
+    this.effet('contreDebut', f.x, f.y, { d: f.contreDir });
+  }
+  // À portée : la balle touche le cercle dessiné autour du kaiju.
+  get aPortee() { const b = this.balle; return !!b && Math.hypot(b.x - this.f.x, b.y - this.f.y) < CONTRE.R + RB; }
 
-    let dx = b.x - f.x, dy = b.y - f.y, d = Math.hypot(dx, dy) || 1;
-    if (f.contreT > 0 && d < CONTRE.R + RB && !f.contreOk) {
-      // le contre renvoie la balle, plus fort si elle arrivait vite
-      const v = clamp(Math.hypot(b.vx, b.vy) * CONTRE.mult, VCONTRE, VB), a = clamp(f.contreDir * 0.5 + clamp(dx / 60, -1, 1) * 0.35, -0.9, 0.9);
+  pasBalle(dt) {
+    const b = this.balle, f = this.f;
+    b.vy += PENTE * dt;
+    b.x += b.vx * dt; b.y += b.vy * dt; b.a += (b.vx * 0.03 + 0.5) * dt;
+    if ((b.x < RB && b.vx < 0) || (b.x > W - RB && b.vx > 0)) { b.vx *= -1; b.x = clamp(b.x, RB, W - RB); this.effet('balleMur', b.x < W / 2 ? 0 : W, b.y, { v: Math.abs(b.vx) }); }
+
+    if (f.contreT > 0 && !f.contreOk && this.aPortee) {
+      const n = f.frappeN, v = lerp(...FRAPPE.vite, n) * (1 + Math.min(ELAN[1], this.duree * ELAN[0])), a = this.viseeX() * FRAPPE.angle;
       b.vx = Math.sin(a) * v; b.vy = -Math.cos(a) * v; b._ia = null;
-      f.contreOk = true; f.contreCd = Math.min(f.contreCd, 0.3); this.stats.contres++; this.gel = 0.06;
-      this.effet('frappeBalle', b.x, b.y, { v, a }); this.env({ t: 'contre', x: f.x, y: f.y, rally: 1 });
-    } else if (d < RB + f.r) {
-      // le corps : elle repart dans le sens où il va, et le bouscule un peu
-      dx /= d; dy /= d; b.x = f.x + dx * (RB + f.r); b.y = f.y + dy * (RB + f.r);
-      const px = f.esq > 0 ? f.dx : f.vx, py = f.esq > 0 ? f.dy : f.vy, vn = (b.vx - px) * dx + (b.vy - py) * dy;
-      if (vn < 0) {
-        const max = Math.max(VCORPS, Math.hypot(b.vx, b.vy) * 0.8);
-        b.vx -= dx * vn * 1.6; b.vy -= dy * vn * 1.6; b._ia = null;
-        const v = Math.hypot(b.vx, b.vy); if (v > max) { b.vx *= max / v; b.vy *= max / v; }
-        f.kx += dx * vn * 0.3; f.ky += dy * vn * 0.3;
-        if (vn < -90) { this.stats.pousses++; this.effet('balleCorps', b.x - dx * RB, b.y - dy * RB, { v: -vn }); }
-      }
+      f.contreOk = true; f.contreCd = Math.min(f.contreCd, 0.12); f.contreDir = this.viseeX() * 2;
+      this.stats.contres++; if (n > SEUIL_LOURD) this.stats.charges++;
+      this.gel = 0.03 + n * 0.05;
+      this.effet('frappeBalle', b.x, b.y, { v, a, n }); this.env({ t: 'contre', x: f.x, y: f.y, rally: 1 });
     }
 
     if (b.y < -RB && b.vy < 0) {
       this.balle = null;
       this.env({ t: 'balle', b: { x: W - b.x, y: -RB, vx: -b.vx, vy: Math.max(170, -b.vy), a: -b.a } });
       this.effet('balleSort', b.x, 0, { v: -b.vy });
-    } else if (b.y > H - RB) {
-      const e = b.x - W / 2, bord = BUT / 2;
-      if (b.y < H + 4 && Math.abs(e) > bord - RB * 0.4) {
-        // le fond, hors de l'ouverture, la rejette toujours avec un peu d'élan
-        b.y = H - RB; if (b.vy > 0) { b.vy = -Math.max(330, b.vy * 0.8); b._ia = null; this.effet('balleMur', b.x, H, { v: -b.vy, h: 1 }); }
-      } else {
-        if (Math.abs(e) > bord - RB) { b.x = W / 2 + Math.sign(e) * (bord - RB); b.vx *= -0.5; }
-        if (b.y > H + RB * 0.7) { this.balle = null; this.effet('but', b.x, H, {}); this.env({ t: 'but', x: Math.round(b.x) }); this.surBut?.(); }
-      }
+    } else if (b.y > H + RB * 0.7) {
+      const pts = Math.abs(b.x - W / 2) < CENTRE / 2 ? POINTS.centre : POINTS.cote;
+      this.balle = null; this.effet('but', b.x, H, { pts }); this.env({ t: 'but', x: Math.round(b.x), pts }); this.surBut?.(pts);
     }
   }
 }

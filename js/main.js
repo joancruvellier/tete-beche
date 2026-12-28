@@ -71,7 +71,7 @@ function peinsFigure(c, id, couleur, taille) {
 function dessineChoix() {
   const id = choixJ.perso, P = PERSOS[id], balle = typeCourant() === 'balle'; theme(id);
   $('#choix .nom').innerHTML = svg(P.nom, { ep: 1.2 }); $('#choix .role').textContent = balle ? 'En mode balle, tous jouent pareil.' : P.role; peinsFigure($('#choix .grande'), id, P.vif, 0.0098);
-  $('#choix .coups').innerHTML = balle ? '<dt>Corps</dt><dd>Pousse la balle.</dd><dt>Contre</dt><dd>La frappe bien plus fort.</dd>' : `<dt>Tir</dt><dd>${P.texte}</dd><dt>Chargé</dt><dd>Le même, en plus gros.</dd>`;
+  $('#choix .coups').innerHTML = balle ? '<dt>Taper</dt><dd>Renvoie la balle.</dd><dt>Chargé</dt><dd>La renvoie plus fort.</dd>' : `<dt>Tir</dt><dd>${P.texte}</dd><dt>Chargé</dt><dd>Le même, en plus gros.</dd>`;
   const g = $('#grille-perso'); if (!g.children.length) tuiles(g, id); else peinsTuiles(g, id);
   $('#note-choix').textContent = pvp ? (pvp.adv ? `L’autre joueur a choisi ${PERSOS[pvp.adv].nom}.` : 'L’autre joueur choisit.') : palmares[clePal(id)] ? `Niveau ${palmares[clePal(id)]} battu avec ce kaiju.` : '';
   $('#choix h2').innerHTML = svg(balle ? 'balle' : 'duel', { ep: 1.15 });
@@ -135,7 +135,7 @@ document.addEventListener('input', (e) => {
   if (i.id in CURS) { reglages[i.id] = +i.value; i.nextElementSibling.textContent = CURS[i.id](+i.value); son.volumes({ fx: reglages.fx, mus: reglages.mus }); } else if (i.type === 'checkbox') { reglages[i.id] = i.checked; if (i.id === 'vibre') vibre(40); } else if (i.name === 'mode') reglages.mode = i.value; else if (i.name === 'type') { choixJ.type = i.value; ecrit('tb-choix', choixJ); return; } else return;
   sauve();
 });
-$('#gestes').innerHTML = [['Taper', 'Tir, en duel', 'Espace'], ['Maintenir, relâcher', 'Tir chargé, en duel', 'Espace tenu'], ['Glisser sur le côté', 'Contre', 'F'], ['Glisser vers le haut ou le bas', 'Esquive', 'Maj']]
+$('#gestes').innerHTML = [['Taper', 'Tir ; à la balle, frappe', 'Espace'], ['Maintenir, relâcher', 'Le même, plus fort', 'Espace tenu'], ['Glisser sur le côté', 'Contre, en duel', 'F'], ['Glisser vers le haut ou le bas', 'Esquive, en duel', 'Maj']]
   .map(([g, a, k]) => `<tr><td>${g}${tactile ? '' : `<small>Clavier : ${k}</small>`}</td><td>${a}</td></tr>`).join('') + (tactile ? '' : '<tr><td>Se déplacer</td><td>Flèches ou ZQSD</td></tr>');
 
 // ---------- match ----------
@@ -190,7 +190,7 @@ function sortie(ou) { partie = null; consigne(null); veille?.release?.(); son.ch
 
 // ---------- pause ----------
 function metPause(on, distant) {
-  if (!partie || !['jeu', 'compte'].includes(partie.phase) || partie.pause === on) return;
+  if (!partie || !['jeu', 'compte', 'entracte'].includes(partie.phase) || partie.pause === on) return;
   partie.pause = on; cmd.lache(); son.charge(0);
   if (pvp && !distant) liaison.dit({ t: 'pause', on });
   if (!on) return panneau(null);
@@ -252,7 +252,7 @@ function trame(dt) {
     if (partie.moi) { const [x, y] = cmd.axes(); partie.moi.entree.ax = x; partie.moi.entree.ay = y; if (liaison) partie.latence = partie.moi.latence = Math.min(0.15, liaison.latence); }
     partie.avance(dt);
     if (partie?.moi) {
-      const f = partie.moi.f, e = partie.moi.adv; son.tension(Math.min(1, Math.max(f.pct, e.p) / 130 + (partie.type === 'balle' ? Math.max(...partie.manches) * 0.16 : (partie.cible - Math.min(f.vies, e.v)) * 0.22)));
+      const f = partie.moi.f, e = partie.moi.adv; son.tension(Math.min(1, Math.max(f.pct, e.p) / 130 + (partie.type === 'balle' ? (Math.max(...partie.manches) / partie.cible) * 0.5 : (partie.cible - Math.min(f.vies, e.v)) * 0.22)));
       const inter = partie.phase === 'compte' && partie.t < 0.05; if (!inter) rendu.image(partie, partie.pause ? 0 : dt, partie.pause || partie.phase !== 'jeu');
     }
   }
