@@ -52,6 +52,8 @@ export const S = {
     osc(900, 210, 0.05, { type: 'square', v: 0.16 });
     if (lourd) { osc(70, 26, 0.5, { v: 0.75, type: 'triangle' }); souffle(500, 60, 0.45, { v: 0.35, type: 'lowpass' }); }
   },
+  // renfort des coups sur les téléphones sans vibration
+  choc(k) { osc(95, 34, 0.12 + k * 0.16, { v: 0.45 + k * 0.4 }); souffle(3200, 700, 0.03, { v: 0.25 + k * 0.2, q: 0.8 }); },
   confirme(d) { const k = Math.min(1, d / 22); osc(740 + k * 200, 1300 + k * 500, 0.07, { type: 'triangle', v: 0.2 + k * 0.12 }); osc(180, 70, 0.1 + k * 0.1, { v: 0.22 + k * 0.2 }); if (k > 0.5) osc(1480, 2200, 0.12, { type: 'triangle', v: 0.14, t: 0.05 }); },
   // la note monte à chaque renvoi : on entend l'échange s'emballer
   contre(rally) {
@@ -101,9 +103,14 @@ export function charge(n) {
 // ---------- musique : boucle de 4 mesures, s'épaissit avec la tension ----------
 const BASSE = [[0, 0, 12, 0, 0, 10, 0, 12], [-4, -4, 8, -4, -4, 6, -4, 8], [-7, -7, 5, -7, -7, 3, -7, 5], [-2, -2, 10, -2, -5, 7, -5, 10]];
 const MOTIF = [12, null, 15, null, 19, null, 17, 15, null, 12, null, 10, 12, null, null, 7, 12, null, 15, null, 20, null, 19, 15, null, 12, null, 15, 17, null, null, null];
-const mus = { on: false, pas: 0, t: 0, tension: 0, bpm: 118, minut: null };
-export function musique(on, bpm = 118) {
-  mus.bpm = bpm; if (on === mus.on) return; mus.on = on;
+// Trois ambiances : menus au calme, combat, et fin de combat quand tout peut basculer.
+const AMBIANCES = { menu: { bpm: 84 }, combat: { bpm: 118 }, final: { bpm: 138 } };
+const ACCORDS = [[0, 7, 15], [-4, 3, 12], [-7, 5, 12], [-2, 5, 14]], REVE = [24, null, null, 19, null, null, 22, null, null, 15, null, null, 19, null, null, null];
+const FINAL = [[0, 12, 0, 12, 0, 12, 3, 15], [-4, 8, -4, 8, -4, 8, 0, 12], [1, 13, 1, 13, 1, 13, -2, 10], [-5, 7, -5, 7, -1, 11, -1, 11]], COURSE = [12, 15, 19, 24, 19, 15, 20, 15, 12, 15, 19, 24, 26, 24, 19, 15];
+export function ambiance(n) { if (mus.nom === n) return; mus.nom = n; mus.bpm = AMBIANCES[n].bpm; if (n !== 'final') mus.pas = 0; }
+const mus = { nom: 'menu', on: false, pas: 0, t: 0, tension: 0, bpm: 84, minut: null };
+export function musique(on) {
+  if (on === mus.on) return; mus.on = on;
   clearInterval(mus.minut);
   if (on && ctx) { mus.pas = 0; mus.t = ctx.currentTime + 0.06; mus.minut = setInterval(planifie, 30); }
 }
@@ -114,11 +121,18 @@ function planifie() {
   while (mus.t < ctx.currentTime + 0.12) { joue(mus.pas, mus.t - ctx.currentTime); mus.pas = (mus.pas + 1) % 128; mus.t += 60 / mus.bpm / 4; }
 }
 function joue(p, t) {
-  const m = Math.floor(p / 32) % 4, q = p % 16, z = mus.tension, bus = busMus, R = 55;
+  const m = Math.floor(p / 32) % 4, q = p % 16, z = mus.tension, bus = busMus, R = 55, final = mus.nom === 'final';
+  if (mus.nom === 'menu') {
+    if (p % 32 === 0) for (const n of ACCORDS[m]) osc(note(n, 110), note(n, 110), 5, { type: 'triangle', v: 0.15, a: 0.6, t, bus });
+    if (REVE[q] !== null && p >= 32) osc(note(REVE[q] + ACCORDS[m][0], 110), note(REVE[q] + ACCORDS[m][0], 110), 0.6, { v: 0.11, a: 0.01, t, bus });
+    if (q === 0) osc(note(ACCORDS[m][0], R), note(ACCORDS[m][0], R), 0.7, { v: 0.34, a: 0.02, t, bus });
+    return;
+  }
   if (q % 4 === 0) osc(135, 42, 0.13, { v: 0.75, t, bus });
   if (q === 4 || q === 12) souffle(1800, 900, 0.1, { v: 0.32, t, bus, q: 0.8 });
   if (q % 2 === 0 || z > 0.55) souffle(8000, 7000, q % 4 === 2 ? 0.06 : 0.022, { v: 0.1, t, bus, type: 'highpass' });
-  if (q % 2 === 0) { const n = BASSE[m][q / 2]; osc(note(n, R), note(n, R), 0.13, { type: 'sawtooth', v: 0.2, t, bus }); osc(note(n, R), note(n, R), 0.15, { v: 0.42, t, bus }); }
+  if (q % 2 === 0) { const n = (final ? FINAL : BASSE)[m][q / 2]; osc(note(n, R), note(n, R), 0.13, { type: 'sawtooth', v: 0.2, t, bus }); osc(note(n, R), note(n, R), 0.15, { v: 0.42, t, bus }); }
+  if (final) { const h = COURSE[q] + (m === 2 ? 1 : 0); osc(note(h, 220), note(h, 220), 0.09, { type: 'square', v: 0.06, t, bus }); if (q % 8 === 6) souffle(2200, 1100, 0.07, { v: 0.22, t, bus, q: 0.8 }); return; }
   const n = MOTIF[p % 32];
   if (n !== null && (z > 0.25 || p >= 64)) osc(note(n, 220), note(n, 220), 0.12, { type: 'triangle', v: 0.13, t, bus });
   if (z > 0.7 && q % 2) { const h = [0, 7, 12, 15][(p >> 1) % 4] + BASSE[m][0]; osc(note(h, 440), note(h, 440), 0.05, { type: 'square', v: 0.045, t, bus }); }

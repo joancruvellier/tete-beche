@@ -78,13 +78,13 @@ export const incline = {
   },
   charge() { const n = lit('tb-neutre', null); if (n) this.rep = repere(n); return !!n; },
   // Moyenne sur 1 s. Renvoie false si le téléphone bougeait trop.
-  async calibre(progres) {
+  async calibre(progres, tolere = 9) {
     const l = [], t0 = performance.now();
     while (performance.now() - t0 < 1000) { if (this.brut) l.push(this.brut); progres?.((performance.now() - t0) / 1000); await new Promise((ok) => setTimeout(ok, 16)); }
     if (!l.length) return false;
     const m = unit([0, 1, 2].map((i) => l.reduce((s, v) => s + v[i], 0)));
     const pire = Math.max(...l.map((v) => Math.acos(clamp(scal(v, m), -1, 1)) / DEG));
-    if (pire > 9) return false;
+    if (pire > tolere) return false;
     this.rep = repere(m); ecrit('tb-neutre', m); return true;
   },
   lis() { return this.u && this.rep ? ecart(this.u, this.rep) : [0, 0]; },

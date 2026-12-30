@@ -2,7 +2,7 @@
 // reçoit un tir est seul juge de l'esquive, donc jamais de « j'avais esquivé ! »
 // à cause du réseau. Les deux terrains ne se parlent que par messages (env / recoit),
 // que ce soit en mémoire (contre l'IA) ou par le réseau (PvP).
-import { W, H, HAUT_MIN, TRANSIT, SEUIL_CHARGE, SEUIL_LOURD, CHARGE_MAX_TENUE, FREIN, VIES, VIT, DOSE, RAYON, NOYAU, CONTRE, VIT_TIR, DMG_MAX, RECUL, ETOURDI, recul, portee, MORT_SUBITE, POINTS, CENTRE, RB, FRAPPE, PENTE, ELAN, clamp, lerp } from './const.js';
+import { W, H, HAUT_MIN, TRANSIT, SEUIL_CHARGE, SEUIL_LOURD, CHARGE_MAX_TENUE, FREIN, VIES, VIT, DOSE, RAYON, NOYAU, CONTRE, VIT_TIR, LENT, DMG_MAX, RECUL, ETOURDI, recul, portee, MORT_SUBITE, POINTS, CENTRE, RB, FRAPPE, PENTE, ELAN, clamp, lerp } from './const.js';
 import { PERSOS, attaque, cout } from './persos.js';
 
 const VMAX = 1420;
@@ -40,11 +40,11 @@ export class Cote {
     this.type = type;
     this.balle = balle ? { x: W / 2, y: H * 0.3, vx: 0, vy: 0, a: 0 } : null;
     this.entree = { ax: 0, ay: 0 };
-    this.stats = { tirs: 0, touches: 0, contres: 0, charges: 0, esquives: 0, degats: 0, echange: 0 };
+    this.stats = { tirs: 0, lances: 0, touches: 0, contres: 0, charges: 0, esquives: 0, degats: 0, echange: 0 };
     this.f = {
       x: W / 2, y: H * 0.62, vx: 0, vy: 0, kx: 0, ky: 0, r: RAYON,
       pct: 0, vies: VIES, stun: 0, rec: 0, inv: 0, mort: 0,
-      mun: this.P.mun, cdT: 0, repos: 0, presse: false, presseT: 0, tenue: 0,
+      mun: this.P.mun, cdT: 0, repos: 0, lent: 0, presse: false, presseT: 0, tenue: 0,
       contreT: 0, contreCd: 0, contreDir: 0, contreOk: false, frappeN: 0,
       esq: 0, esqCd: 0, dx: 0, dy: 0,
       tirN: 0, lance: false, fatal: false,
@@ -106,7 +106,7 @@ export class Cote {
     p.id = serie++; p.mien = true; p.age = 0; p.rally = 0; p.nb = 0; p.touche = 0;
     p.vx *= VIT_TIR; p.vy *= VIT_TIR;
     if (p.frein) p.frein *= VIT_TIR * VIT_TIR;
-    p.de = this.perso;
+    p.de = this.perso; this.stats.lances++;
     this.projs.push(p);
   }
   traverse(p) {
@@ -157,12 +157,12 @@ export class Cote {
     }
     if (f.vies <= 0) return;
     const dec = (k) => { if (f[k] > 0) f[k] = Math.max(0, f[k] - dt); };
-    dec('inv'); dec('cdT'); dec('repos'); dec('contreCd'); dec('esq'); dec('esqCd'); dec('rec');
+    dec('inv'); dec('cdT'); dec('repos'); dec('lent'); dec('contreCd'); dec('esq'); dec('esqCd'); dec('rec');
     if (f.stun > 0) { f.stun -= dt; if (f.stun <= 0) f.stun = 0; }
     if (f.mun < P.mun && f.repos <= 0 && (this.chargeN === 0 || f.mun < 0.05)) f.mun = Math.min(P.mun, f.mun + dt / P.recharge);
     if (f.contreT > 0) {
       f.contreT -= dt;
-      if (f.contreT <= 0) { f.contreT = 0; if (!f.contreOk && this.type === 'duel') f.rec = Math.max(f.rec, 0.17); }
+      if (f.contreT <= 0) { f.contreT = 0; if (!f.contreOk && this.type === 'duel') f.rec = Math.max(f.rec, 0.05); }
     }
 
     // suite d'une salve : un coup reçu l'interrompt
@@ -186,8 +186,8 @@ export class Cote {
     const { ax, ay } = this.entree;
     let k = VIT * Math.min(1, Math.hypot(ax, ay)) ** DOSE;
     if (this.chargeN > 0) k *= 0.52;
-    if (f.contreT > 0 && this.type === 'duel') k *= 0.45;
-    if (f.stun > 0) k *= 0.18;
+    if (f.contreT > 0 && this.type === 'duel') k *= 0.85;
+    if (f.stun > 0) k *= 0.18; else if (f.lent > 0) k *= LENT.k;
     if (!this.actif) k = 0;
     const appr = 1 - Math.exp(-13 * dt);
     f.vx += (ax * k - f.vx) * appr;
@@ -229,7 +229,7 @@ export class Cote {
   }
 
   traiteEvts(dt) {
-    const f = this.f, P = this.P, reste = [];
+    const f = this.f, reste = [];
     for (const ev of this.evts) {
       ev.t += dt;
       const garde = () => { if (ev.t < TAMPON) reste.push(ev); };
@@ -241,19 +241,14 @@ export class Cote {
       }
       switch (ev.nom) {
         case 'bas':
-          f.presse = true; f.presseT = f.tenue = 0; break;
+          // on tire, ou on frappe la balle à portée, dès l'appui ; tenir charge le coup suivant
+          if (!ev.tir) { ev.tir = f.presse = true; f.presseT = f.tenue = 0; if (this.type === 'balle') { if (this.aPortee && this.actif && f.contreCd <= 0) { f.presse = false; this.frappeBalle(0); } break; } }
+          if (!this.peutAgir || f.cdT > 0 || f.mun < 1) { if (ev.t === dt && this.peutAgir && f.mun < 1) this.effet('vide', f.x, f.y); garde(); break; }
+          this.tire(); break;
         case 'annule': f.presse = false; break;
         case 'haut':
-          if (!ev.tir) {
-            if (!f.presse) break;
-            if (f.presseT > SEUIL_CHARGE) { this.relacheCharge(); break; }
-            f.presse = false; ev.tir = true;
-          }
-          if (!this.peutAgir || f.cdT > 0 || f.mun < 1) {
-            if (ev.t === dt && this.peutAgir && f.mun < 1) this.effet('vide', f.x, f.y);
-            garde(); break;
-          }
-          this.tire(); break;
+          if (f.presse && f.presseT > SEUIL_CHARGE) this.relacheCharge(); else f.presse = false;
+          break;
         case 'contre':
           f.presse = false;
           if (!this.peutAgir || f.contreCd > 0) { garde(); break; }
@@ -286,7 +281,7 @@ export class Cote {
     const f = this.f, n = this.chargeN;
     f.presse = false;
     if (!this.peutAgir) return;
-    f.cdT = this.P.cadence + 0.1; f.repos = f.cdT + REPRISE; f.rec = 0.12 + n * 0.1; f.tirN++; this.stats.tirs++;
+    f.cdT = this.P.cadence + 0.45; f.repos = f.cdT + REPRISE; f.rec = 0.2 + n * 0.25; f.tirN++; this.stats.tirs++;
     if (n > SEUIL_LOURD) this.stats.charges++;
     f.ky += 60 + n * 110; // recul de l'arme
     this.attaque(n);
@@ -390,6 +385,7 @@ export class Cote {
     const m = Math.hypot(nx, ny);
     f.kx = f.kx * 0.3 + (nx / m) * v0; f.ky = f.ky * 0.3 + (ny / m) * v0;
     f.stun = Math.max(f.stun, force * ETOURDI + (chargeait ? 0.22 : 0));
+    if (type === RECUL.simple) f.lent = f.stun + LENT.duree;
 
     const fatal = dist * (ny / m) > H + f.r - f.y + 28;
     f.fatal = fatal;
@@ -416,7 +412,7 @@ export class Cote {
   }
   reapparait() {
     const f = this.f;
-    Object.assign(f, { x: W / 2, y: H * 0.55, vx: 0, vy: 0, kx: 0, ky: 0, pct: 0, inv: 1.7, mort: 0, stun: 0, rec: 0, mun: this.P.mun, contreT: 0 });
+    Object.assign(f, { x: W / 2, y: H * 0.55, vx: 0, vy: 0, kx: 0, ky: 0, pct: 0, inv: 1.7, mort: 0, stun: 0, lent: 0, rec: 0, mun: this.P.mun, contreT: 0 });
     this.effet('reapparait', f.x, f.y);
   }
 

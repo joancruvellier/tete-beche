@@ -15,10 +15,10 @@ const T = {
   pif:      [0.10, 0.09, 0.075,0.06, 0.05, 0.038,0.026,0.018, 0.006], // erreur de timing du contre
   lourd:    [0.9,  0.8,  0.6,  0.45, 0.32, 0.2,  0.1,  0.04,  0],     // se trompe : contre une charge
   esquive:  [0, 0.04, 0.1, 0.17, 0.25, 0.33, 0.4, 0.5, 0.62],
-  charge:   [0.05, 0.07, 0.09, 0.11, 0.13, 0.14, 0.15, 0.16, 0.17],
+  charge:   [0.15, 0.21, 0.27, 0.33, 0.39, 0.42, 0.45, 0.48, 0.51],
   acheve:   [0.05, 0.2, 0.3, 0.38, 0.45, 0.52, 0.58, 0.62, 0.66], // charge plus souvent quand l'autre peut être éjecté
   tempo:    [4.2, 1.9, 1.15, 0.7, 0.45, 0.34, 0.25, 0.2, 0.16],  // s entre deux attaques
-  punit:    [0,    0.05, 0.12, 0.22, 0.35, 0.50, 0.66, 0.82,  0.95],  // interrompt une charge
+  punit:    [0,    0.07, 0.17, 0.31, 0.48, 0.65, 0.80, 0.92,  0.99],  // interrompt une charge
   vitesse:  [0.28, 0.42, 0.53, 0.62, 0.7, 0.77, 0.83, 0.9, 1],     // ampleur des déplacements
   balleF:   [0.62, 0.69, 0.75, 0.81, 0.86, 0.91, 0.95, 0.98,  1],    // mode balle : frappe au bon moment
   balleP:   [0.1,  0.2,  0.3,  0.45, 0.6,  0.8,  1.1,  1.5,   2],    // mode balle : s d'avance sur sa trajectoire
@@ -32,10 +32,27 @@ const DIRS = [[0, 0]];
 for (let i = 0; i < 12; i++) DIRS.push([Math.cos((i * Math.PI) / 6), Math.sin((i * Math.PI) / 6)]);
 const NT = 9, DT = 0.085;
 
+// Aisance de l'IA avec chaque kaiju, du niveau 1 au niveau 9. Au-dessus de 1, elle vise, tire et réagit moins bien.
+// Une IA lente rate avec un trait fin et touche avec tout ce qui est gros ou rebondit ; une IA très vive, l'inverse.
+// Ces nombres compensent, pour que le choix du kaiju ne décide pas du duel. Le jeu d'un humain n'est pas touché.
+const AISANCE = {
+  caldeira: [0.89, 1.14, 1.42, 1.25, 1.08, 1.01, 0.89, 0.73, 0.41],
+  dard:     [0.55, 0.11, 0.1, 0.53, 0.64, 0.75, 1.09, 1.87, 2.77],
+  phalene:  [0.96, 1.23, 1.32, 0.64, 0.77, 0.94, 1.05, 1.48, 1.75],
+  couveuse: [0.85, 1.05, 1.33, 1.04, 1.11, 1.06, 1.07, 1.29, 1.61],
+  roc:      [1.89, 3.37, 3.92, 3.21, 0.87, 0.92, 0.92, 0.89, 0.77],
+  faucheur: [0.66, 0.62, 0.46, 0.76, 0.88, 0.98, 1.06, 1.58, 2.57],
+  enclume:  [0.86, 0.99, 0.68, 1.08, 1.12, 1.1, 0.98, 0.8, 0.63],
+  chimere:  [2.59, 3.58, 3.52, 1.84, 1.44, 1.18, 0.95, 0.84, 0.64],
+};
+// Un gros tir se remarque mieux qu'un trait fin, un tir chargé mieux qu'un tir simple.
+const visible = (p) => clamp((p.r + (p.k === 'barre' ? p.l : 0)) / (p.n > 0 ? lerp(1.5, 2.5, p.n) : 1) / 9, 0.5, 1.2) * (p.lourd ? 1.6 : 1);
+
 export class IA {
   constructor(cote, niveau) {
     this.c = cote; this.n = clamp(niveau, 1, 9);
     this.g = {}; for (const k in T) this.g[k] = T[k][this.n - 1];
+    if (cote.type !== 'balle') { const s = AISANCE[cote.perso][this.n - 1]; this.g.visee *= s; this.g.tempo *= s; this.g.reac = Math.max(0.12, this.g.reac * Math.sqrt(s)); }
     this.prochain = 0; this.tirDans = hasard(0.5, 1.1); this.dir = [0, 0];
     this.vues = []; this.vu = cote.adv; this.contreT = null; this.plan = null; this.t = 0;
     this.contresVus = 0; this.derive = Math.random() * 9;
@@ -68,8 +85,8 @@ export class IA {
     const c = this.c, f = c.f, g = this.g, l = [];
     for (const p of c.projs) {
       if (p.mien) continue;
-      const a = (p._ia ??= { vu: Math.random() < g.attention, retard: g.reac * hasard(0.8, 1.25), ex: hasard(-1, 1) * g.flou, tc: hasard(-1, 1) * g.pif, contre: Math.random() < g.contre * 0.88 ** (p.rally || 0), trompe: Math.random() < g.lourd, esq: Math.random() < g.esquive });
-      if (!a.vu) { if (p.age > a.retard + 0.7) a.vu = Math.random() < g.attention; continue; }
+      const a = (p._ia ??= { vu: Math.random() < 1 - (1 - g.attention) ** visible(p), retard: g.reac * hasard(0.8, 1.25), ex: hasard(-1, 1) * g.flou, tc: hasard(-1, 1) * g.pif, contre: Math.random() < g.contre * 0.88 ** (p.rally || 0), trompe: Math.random() < g.lourd, esq: Math.random() < g.esquive });
+      if (!a.vu) { if (p.age > a.retard + 0.7) a.vu = Math.random() < 1 - (1 - g.attention) ** visible(p); continue; }
       if (p.age < a.retard) continue;
       const pts = [], e = p.r + (p.k === 'barre' ? p.l : 0);
       let x = p.x + a.ex * 0.5, y = p.y, vx = p.vx || 0, vy = p.vy, murs = g.murs, reb = p.reb || 0;
@@ -128,7 +145,7 @@ export class IA {
   }
 
   // Ce que ce niveau fera de la balle qui arrive : tiré une fois par passage.
-  suivi(b) { return (b._ia ??= { ex: hasard(-1, 1), rate: Math.random() > this.g.balleF, charge: Math.random() < this.g.charge * 1.5, prof: hasard(-0.35, 0.45), t: this.t, fait: false }); }
+  suivi(b) { return (b._ia ??= { ex: hasard(-1, 1), rate: Math.random() > this.g.balleF, charge: Math.random() < this.g.charge * 0.5, prof: hasard(-0.35, 0.45), t: this.t, fait: false }); }
 
   // Abscisse de la balle quand elle passera à la hauteur y, pour qui ne sait prévoir que « avance » secondes.
   prevois(b, y, avance) {

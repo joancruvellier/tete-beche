@@ -1,8 +1,8 @@
-import { ORDRE, PERSOS, SOL } from './persos.js';
+import { ORDRE, PERSOS, SOL, TEINTES, vifDe } from './persos.js';
 import { NOMS_NIVEAUX } from './ia.js';
 import { Partie } from './partie.js';
 import { Essai } from './essai.js';
-import { Rendu, vibre } from './rendu.js';
+import { Rendu, vibre, VIBRE } from './rendu.js';
 import { Commandes, incline, reglages, sauve, courbe } from './entree.js';
 import { Liaison } from './reseau.js';
 import { figure, svgKaiju } from './figures.js';
@@ -18,6 +18,9 @@ const choixJ = Object.assign({ perso: 'caldeira', adv: 'hasard', niveau: 3, type
 if (!PERSOS[choixJ.perso]) choixJ.perso = 'caldeira';
 if (!PERSOS[choixJ.adv]) choixJ.adv = 'hasard';
 const palmares = lit('tb-palmares', {}); // « perso » -> plus haut niveau battu
+const records = lit('tb-records', {}), teintes = lit('tb-teintes', {}); // meilleurs chiffres ; couleur choisie par kaiju
+const sommet = (id) => Math.max(palmares[id] || 0, palmares[`${id}:balle`] || 0);
+const teinte = (id) => (sommet(id) >= (TEINTES[teintes[id]]?.niveau ?? 99) ? teintes[id] : 0), maCouleur = (id) => vifDe(id, teinte(id));
 const clePal = (id) => (choixJ.type === 'balle' ? `${id}:balle` : id);
 const typeCourant = () => (pvp ? pvp.type : choixJ.type);
 let partie = null, liaison = null, pvp = null, ecran = null, pile = [];
@@ -28,11 +31,11 @@ son.volumes({ fx: reglages.fx, mus: reglages.mus });
 incline.charge();
 
 // ---------- navigation ----------
-function theme(p, q) { const r = document.documentElement.style; if (p) r.setProperty('--vif', PERSOS[p].vif); if (q) r.setProperty('--vif2', PERSOS[q].vif); }
+function theme(p, q, cp, cq) { const r = document.documentElement.style; if (p) r.setProperty('--vif', cp || maCouleur(p)); if (q) r.setProperty('--vif2', cq || PERSOS[q].vif); }
 function va(id, garde = true) {
   if (garde && ecran && ecran !== id) pile.push(ecran);
   ecran = id; $$('.ecran').forEach((e) => e.classList.toggle('vu', e.id === id));
-  if (id) { $('#calque').hidden = true; cmd.actif = false; }
+  if (id) { $('#calque').hidden = true; cmd.actif = false; son.ambiance('menu'); }
   if (id === 'accueil') { pile = []; const a = choixJ.perso, b = ORDRE[(ORDRE.indexOf(a) + 3) % 8]; theme(a, b); $('#visiteur').innerHTML = svgKaiju(b); son.tension(0.1); $$('[name=type]').forEach((r) => { r.checked = r.value === choixJ.type; }); }
   if (id === 'choix') dessineChoix();
   if (id === 'adversaire') dessineAdv();
@@ -47,31 +50,41 @@ document.addEventListener('click', (e) => {
   if (b.dataset.retour !== undefined) retour();
   else if (b.dataset.va === 'choix-ia') va('choix'); else if (b.dataset.va === 'salon') { va('salon'); ouvreSalon(); } else if (b.dataset.va) va(b.dataset.va);
 });
-for (const n of ['pointerup', 'keydown', 'click']) addEventListener(n, () => { son.reveille(); son.musique(true, 118); }, { capture: true });
+for (const n of ['pointerup', 'keydown', 'click']) addEventListener(n, () => { son.reveille(); son.musique(true); }, { capture: true });
 $$('[data-g]').forEach((e) => { e.innerHTML = svg(e.dataset.g, { ep: e.classList.contains('logo') ? 1.35 : 1.15 }); });
 
 // ---------- choix du personnage ----------
 function tuiles(boite, choisi, avec) {
   boite.replaceChildren(...ORDRE.map((id) => {
     const b = document.createElement('button'), c = document.createElement('canvas'); b.className = 'tuile'; b.dataset.id = id; b.setAttribute('role', 'radio'); b.setAttribute('aria-label', PERSOS[id].nom);
-    b.style.setProperty('--c-vif', PERSOS[id].vif); b.append(c); return b;
+    b.append(c); if (!avec) { const m = document.createElement('i'); m.className = 'medaille'; b.append(m); } return b;
   }));
   if (avec) { const b = document.createElement('button'); b.className = 'tuile hasard'; b.dataset.id = 'hasard'; b.setAttribute('role', 'radio'); b.textContent = 'Au hasard'; boite.append(b); }
   peinsTuiles(boite, choisi);
 }
 function peinsTuiles(boite, choisi) {
   for (const b of $$('.tuile', boite)) {
-    const id = b.dataset.id, pris = id === choisi; b.setAttribute('aria-checked', pris); const c = $('canvas', b); if (c) peinsFigure(c, id, pris ? SOL : PERSOS[id].vif, 0.0082);
+    const id = b.dataset.id, pris = id === choisi; b.setAttribute('aria-checked', pris); const c = $('canvas', b), m = $('.medaille', b); if (!c) continue;
+    const vif = m ? maCouleur(id) : PERSOS[id].vif, n = palmares[clePal(id)] || 0; b.style.setProperty('--c-vif', vif); peinsFigure(c, id, pris ? SOL : vif, 0.0082);
+    if (m) { m.textContent = n || ''; m.dataset.rang = n >= 9 ? 'or' : n >= 6 ? 'argent' : n ? 'bronze' : ''; b.setAttribute('aria-label', PERSOS[id].nom + (n ? `, niveau ${n} battu` : '')); }
   }
 }
 function peinsFigure(c, id, couleur, taille) {
   const d = Math.min(3, devicePixelRatio || 1), w = c.clientWidth, h = c.clientHeight; c.width = w * d; c.height = h * d;
   const x = c.getContext('2d'); x.scale(d, d); const u = Math.min(w, h) * taille; x.translate(w / 2, h / 2 + 4 * u); figure(x, id, u, couleur);
 }
+function dessineTeintes(id) {
+  $('#teintes').replaceChildren(...TEINTES.map((t, i) => {
+    const b = document.createElement('button'), ouvert = sommet(id) >= t.niveau; b.style.setProperty('--t', vifDe(id, i)); b.disabled = !ouvert || !!pvp?.moi;
+    b.setAttribute('role', 'radio'); b.setAttribute('aria-checked', teinte(id) === i); b.setAttribute('aria-label', ouvert ? `Couleur ${t.nom}` : `Couleur ${t.nom}, à débloquer au niveau ${t.niveau}`);
+    if (!ouvert) b.innerHTML = `<span>niv. ${t.niveau}</span>`;
+    b.onclick = () => { teintes[id] = i; ecrit('tb-teintes', teintes); dessineChoix(); }; return b;
+  }));
+}
 const dec = (v) => v.toFixed(1).replace('.', ',');
 function dessineChoix() {
   const id = choixJ.perso, P = PERSOS[id], balle = typeCourant() === 'balle'; theme(id);
-  $('#choix .nom').innerHTML = svg(P.nom, { ep: 1.2 }); $('#choix .role').textContent = balle ? 'En mode balle, tous jouent pareil.' : P.role; peinsFigure($('#choix .grande'), id, P.vif, 0.0098);
+  $('#choix .nom').innerHTML = svg(P.nom, { ep: 1.2 }); $('#choix .role').textContent = balle ? 'En mode balle, tous jouent pareil.' : P.role; peinsFigure($('#choix .grande'), id, maCouleur(id), 0.0098); dessineTeintes(id);
   $('#choix .coups').innerHTML = balle ? '<dt>Taper</dt><dd>Renvoie la balle.</dd><dt>Chargé</dt><dd>La renvoie plus fort.</dd>' : `<dt>Tir</dt><dd>${P.texte}</dd><dt>Chargé</dt><dd>Le même, en plus gros, prêt en ${dec(P.tCharge)} s.</dd><dt>Munitions</dt><dd>${P.mun}, une toutes les ${dec(P.recharge)} s.</dd>`;
   const g = $('#grille-perso'); if (!g.children.length) tuiles(g, id); else peinsTuiles(g, id);
   $('#note-choix').textContent = pvp ? (pvp.adv ? `L’autre joueur a choisi ${PERSOS[pvp.adv].nom}.` : 'L’autre joueur choisit.') : palmares[clePal(id)] ? `Niveau ${palmares[clePal(id)]} battu avec ce kaiju.` : '';
@@ -79,7 +92,7 @@ function dessineChoix() {
   $('#valide-perso').textContent = pvp ? (pvp.moi ? 'On attend l’autre joueur' : 'Prêt') : 'Choisir'; $('#valide-perso').disabled = !!pvp?.moi;
 }
 $('#grille-perso').addEventListener('click', (e) => { const b = e.target.closest('.tuile'); if (!b || pvp?.moi) return; choixJ.perso = b.dataset.id; ecrit('tb-choix', choixJ); $('#choix .defile').scrollTop = 0; dessineChoix(); });
-$('#valide-perso').onclick = () => { if (pvp) avantMatch(() => { va('choix', false); pvp.moi = choixJ.perso; liaison.dit({ t: 'perso', p: pvp.moi }); dessineChoix(); lancePvp(); }); else va('adversaire'); };
+$('#valide-perso').onclick = () => { if (pvp) avantMatch(() => { va('choix', false); pvp.moi = choixJ.perso; liaison.dit({ t: 'perso', p: pvp.moi, c: teinte(pvp.moi) }); dessineChoix(); lancePvp(); }); else va('adversaire'); };
 
 function dessineAdv() {
   const g = $('#grille-adv'); if (!g.children.length) tuiles(g, choixJ.adv, true); else peinsTuiles(g, choixJ.adv);
@@ -136,7 +149,8 @@ document.addEventListener('input', (e) => {
   if (i.id in CURS) { reglages[i.id] = +i.value; i.nextElementSibling.textContent = CURS[i.id](+i.value); son.volumes({ fx: reglages.fx, mus: reglages.mus }); } else if (i.type === 'checkbox') { reglages[i.id] = i.checked; if (i.id === 'vibre') vibre(40); } else if (i.name === 'mode') reglages.mode = i.value; else if (i.name === 'type') { choixJ.type = i.value; ecrit('tb-choix', choixJ); return; } else return;
   sauve();
 });
-$('#gestes').innerHTML = [['Taper', 'Tir ; à la balle, frappe', 'Espace'], ['Maintenir, relâcher', 'Le même, plus fort', 'Espace tenu'], ['Glisser sur le côté', 'Contre, en duel', 'F'], ['Glisser vers le haut ou le bas', 'Esquive, en duel', 'Maj']]
+if (!VIBRE) $('#vibre').closest('label').hidden = true;
+$('#gestes').innerHTML = [['Taper', 'Tir ; à la balle, frappe', 'Espace'], ['Maintenir, relâcher', 'Un tir, puis un gros', 'Espace tenu'], ['Glisser sur le côté', 'Contre, en duel', 'F'], ['Glisser vers le haut ou le bas', 'Esquive, en duel', 'Maj']]
   .map(([g, a, k]) => `<tr><td>${g}${tactile ? '' : `<small>Clavier : ${k}</small>`}</td><td>${a}</td></tr>`).join('') + (tactile ? '' : '<tr><td>Se déplacer</td><td>Flèches ou ZQSD</td></tr>');
 
 // ---------- match ----------
@@ -145,9 +159,9 @@ function plein() {
   if (tactile && !document.fullscreenElement && document.documentElement.requestFullscreen) document.documentElement.requestFullscreen({ navigationUI: 'hide' }).then(() => screen.orientation?.lock?.('portrait')).catch(() => {});
   navigator.wakeLock?.request('screen').then((w) => { veille = w; }).catch(() => {});
 }
-function entreEnJeu(p, moi, adv) {
-  partie = p; ecran = null; pile = []; $$('.ecran').forEach((e) => e.classList.remove('vu')); $('#calque').hidden = false; panneau(null); theme(moi, adv);
-  rendu.raz(); rendu.couleurs(moi, adv); rendu.taille(); cmd.actif = true; plein(); p.demarre();
+function entreEnJeu(p, moi, adv, ta = 0) {
+  partie = p; ecran = null; pile = []; $$('.ecran').forEach((e) => e.classList.remove('vu')); $('#calque').hidden = false; panneau(null); son.ambiance('combat');
+  rendu.raz(); rendu.couleurs(moi, adv, teinte(moi), ta); theme(moi, adv, rendu.cm, rendu.ca); rendu.taille(); cmd.actif = true; plein(); p.demarre();
 }
 function lanceIA() {
   const adv = choixJ.adv === 'hasard' ? ORDRE[Math.floor(Math.random() * 8)] : choixJ.adv;
@@ -161,7 +175,7 @@ function panneau(html, classe = '') { const p = $('#panneau'); p.className = cla
 const score = (m, i) => `<div class="score">${svg(m[i], { ep: 1.4 })}<span>${svg('-')}</span>${svg(m[1 - i], { ep: 1.4 })}</div>`;
 
 function surPhase(ph, a) {
-  if (ph !== 'top') $('#decompte').innerHTML = '';
+  if (ph !== 'top') { $('#decompte').innerHTML = ''; $('#decompte').classList.remove('loin'); }
   if (ph === 'etape') return consigne(a.mot, tactile ? a.aide || '' : a.touche);
   if (ph === 'reussi') { $('#consigne').classList.add('ok'); S.pret(); vibre(30); return; }
   consigne(null);
@@ -171,20 +185,40 @@ function surPhase(ph, a) {
     }; return;
   }
   const balle = partie?.type === 'balle';
-  if (ph === 'compte') { panneau(null); rendu.raz(); } else if (ph === 'top') { $('#decompte').innerHTML = svg(a.k, { ep: 1.5 }); S.top(a.k); } else if (ph === 'jeu') { if (!balle) $('#decompte').innerHTML = svg('duel', { ep: 1.4 }); S.top(0); vibre(30); setTimeout(() => { if (partie?.phase === 'jeu') $('#decompte').innerHTML = ''; }, 650); }
+  if (ph === 'compte') { panneau(null); rendu.raz(); } else if (ph === 'top') { $('#decompte').innerHTML = svg(a.k, { ep: 1.5 }); S.top(a.k); if (a.k === 2) recale(); } else if (ph === 'jeu') { if (!balle) { const d = $('#decompte'); d.classList.add('loin'); d.style.setProperty('--fen', `${rendu.oy}px`); d.innerHTML = svg('duel', { ep: 1.4 }); } S.top(0); vibre(30); setTimeout(() => { if (partie?.phase === 'jeu') $('#decompte').innerHTML = ''; }, 650); }
   else if (ph === 'fin') finMatch(a);
+}
+// La position tenue pendant le 3-2-1 devient le point zéro. Si le téléphone bouge, l'ancien reste.
+async function recale() {
+  if (!tactile || reglages.mode !== 'incline' || !incline.dispo) return;
+  $('#decompte').insertAdjacentHTML('beforeend', '<p>Tiens le téléphone comme pour jouer</p>');
+  await incline.calibre(null, 4);
+}
+// Trois chiffres au plus, et le record personnel de chacun.
+function chiffres(gagne) {
+  const b = partie.bilan, balle = partie.type === 'balle', l = [], mn = (t) => `${Math.floor(t / 60)} min ${String(Math.round(t) % 60).padStart(2, '0')}`;
+  const pose = (cle, nom, v, texte, mieux, compte = true) => {
+    const k = `${partie.type}:${cle}`, av = records[k], bat = compte && (av == null || mieux(v, av)); if (bat) { records[k] = v; ecrit('tb-records', records); }
+    l.push(`<dt>${nom}</dt><dd>${texte(v)}</dd><dd>${bat && av != null ? '<b>Record</b>' : !bat && records[k] != null ? `record ${texte(records[k])}` : ''}</dd>`);
+  };
+  const plus = (x, y) => x > y, moins = (x, y) => x < y, fois = (v) => `${v}`;
+  if (!balle) pose('precision', 'Tirs au but', b.lances ? Math.min(100, Math.round((b.touches / b.lances) * 100)) : 0, (v) => `${v} %`, plus, b.lances >= 20);
+  if (balle) pose('echange', 'Renvois d’affilée', b.echange, fois, plus, b.echange > 0); else pose('contres', 'Contres', b.frappes, fois, plus, b.frappes > 0);
+  pose('duree', gagne ? 'Victoire en' : 'Durée', Math.max(1, Math.round(b.duree)), mn, moins, gagne);
+  return `<dl class="chiffres">${l.join('')}</dl>`;
 }
 function finMatch(a) {
   const gagne = a.gagnant === a.moi, ia = partie.mode === 'ia'; S.victoire(gagne); vibre(gagne ? [40, 40, 40, 40, 120] : 200);
-  let plus = '';
-  if (ia && gagne) { const n = partie.niveau, id = clePal(partie.persos.moi); if ((palmares[id] || 0) < n) { palmares[id] = n; ecrit('tb-palmares', palmares); } if (n < 9) plus = `<button class="gros" data-a="monte">Affronter le niveau ${n + 1}</button>`; }
-  const p = panneau(`<h2>${svg(gagne ? 'victoire' : 'défaite', { ep: 1.3 })}</h2>${score(a.m, a.moi)}${plus}<button class="gros ${plus ? 'second' : ''}" data-a="revanche">${ia ? 'Rejouer' : 'Revanche'}</button><div class="rang"><button data-a="change">Changer de kaiju</button><button data-a="accueil">Accueil</button></div>`, gagne ? '' : 'perdu');
+  let plus = '', prime = '';
+  if (ia && gagne) { const n = partie.niveau, k = partie.persos.moi, id = clePal(k), av = sommet(k), t = TEINTES.find((x) => x.niveau > av && x.niveau <= n); if (t) prime = `<p class="prime">Couleur « ${t.nom} » débloquée pour ${PERSOS[k].nom}</p>`; if ((palmares[id] || 0) < n) { palmares[id] = n; ecrit('tb-palmares', palmares); } if (n < 9) plus = `<button class="gros" data-a="monte">Affronter le niveau ${n + 1}</button>`; }
+  if (pvp) { pvp.serie ??= [0, 0]; pvp.serie[gagne ? 0 : 1]++; prime = `<p class="prime">Soirée : ${pvp.serie[0]} à ${pvp.serie[1]}</p>`; }
+  const p = panneau(`<h2>${svg(gagne ? 'victoire' : 'défaite', { ep: 1.3 })}</h2>${score(a.m, a.moi)}${prime}${chiffres(gagne)}${plus}<button class="gros ${plus ? 'second' : ''}" data-a="revanche">${ia ? 'Rejouer' : 'Revanche'}</button><div class="rang"><button data-a="change">Changer de kaiju</button><button data-a="accueil">Accueil</button></div>`, gagne ? '' : 'perdu');
   if (pvp) { pvp.moi = pvp.adv = null; }
   p.style.pointerEvents = 'none'; setTimeout(() => { p.style.pointerEvents = ''; }, 800);
   p.onclick = (e) => {
     const b = e.target.closest('[data-a]')?.dataset.a; if (!b) return;
     if (b === 'accueil') return sortie('accueil');
-    if (b === 'monte') { choixJ.niveau++; ecrit('tb-choix', choixJ); lanceIA(); } else if (ia) { if (b === 'revanche') lanceIA(); else { sortie('choix'); pile = ['accueil']; } } else if (b === 'revanche') { pvp.moi = choixJ.perso; liaison.dit({ t: 'perso', p: pvp.moi }); e.target.closest('button').textContent = 'On attend l’autre joueur'; lancePvp(); } else { partie = null; va('choix', false); }
+    if (b === 'monte') { choixJ.niveau++; ecrit('tb-choix', choixJ); lanceIA(); } else if (ia) { if (b === 'revanche') lanceIA(); else { sortie('choix'); pile = ['accueil']; } } else if (b === 'revanche') { pvp.moi = choixJ.perso; liaison.dit({ t: 'perso', p: pvp.moi, c: teinte(pvp.moi) }); e.target.closest('button').textContent = 'On attend l’autre joueur'; lancePvp(); } else { partie = null; va('choix', false); }
   };
 }
 function sortie(ou) { partie = null; consigne(null); veille?.release?.(); son.charge(0); if (ou === 'accueil') quittePvp(); $('#calque').hidden = true; va(ou, false); }
@@ -230,13 +264,13 @@ $('#salon-cree').onclick = () => liaison.demande({ s: 'cree', perso: choixJ.pers
 $('#salon-form').onsubmit = (e) => { e.preventDefault(); const c = $('#code').value.trim(); if (c) liaison.demande({ s: 'rejoint', code: c }); $('#code').blur(); };
 function messageJeu(m) {
   if (!pvp) return;
-  if (m.t === 'type') { pvp.type = m.v === 'balle' ? 'balle' : 'duel'; if (ecran === 'choix') dessineChoix(); } else if (m.t === 'perso') { if (!PERSOS[m.p]) return; pvp.adv = m.p; if (ecran === 'choix') dessineChoix(); lancePvp(); } else if (m.t === 'pret') { if (pvp.role === 'hote' && partie?.phase === 'attente') partie.demarre(); } else if (m.t === 'pause') metPause(!!m.on, true); else partie?.recoit(m);
+  if (m.t === 'type') { pvp.type = m.v === 'balle' ? 'balle' : 'duel'; if (ecran === 'choix') dessineChoix(); } else if (m.t === 'perso') { if (!PERSOS[m.p]) return; pvp.adv = m.p; pvp.advT = TEINTES[m.c] ? m.c : 0; if (ecran === 'choix') dessineChoix(); lancePvp(); } else if (m.t === 'pret') { if (pvp.role === 'hote' && partie?.phase === 'attente') partie.demarre(); } else if (m.t === 'pause') metPause(!!m.on, true); else partie?.recoit(m);
 }
 // L'invité monte sa partie puis dit « prêt » ; l'hôte n'annonce le départ qu'à ce moment-là.
 function lancePvp() {
   if (!pvp?.moi || !pvp.adv) return;
   const hote = pvp.role === 'hote', p = new Partie({ mode: hote ? 'hote' : 'invite', type: pvp.type, moi: pvp.moi, adv: pvp.adv, envoie: (m) => liaison.dit(m), surPhase }), d = p.demarre.bind(p);
-  p.demarre = () => {}; entreEnJeu(p, pvp.moi, pvp.adv); p.demarre = d;
+  p.demarre = () => {}; entreEnJeu(p, pvp.moi, pvp.adv, pvp.advT); p.demarre = d;
   if (hote) { if (pvp.pretRecu) { pvp.pretRecu = false; d(); } } else liaison.dit({ t: 'pret' });
 }
 function quittePvp() { pvp = null; if (liaison) { liaison.ferme(); liaison = null; } }
@@ -253,7 +287,8 @@ function trame(dt) {
     if (partie.moi) { const [x, y] = cmd.axes(); partie.moi.entree.ax = x; partie.moi.entree.ay = y; if (liaison) partie.latence = partie.moi.latence = Math.min(0.15, liaison.latence); }
     partie.avance(dt);
     if (partie?.moi) {
-      const f = partie.moi.f, e = partie.moi.adv; son.tension(Math.min(1, Math.max(f.pct, e.p) / 130 + (partie.type === 'balle' ? (Math.max(...partie.manches) / partie.cible) * 0.5 : (partie.cible - Math.min(f.vies, e.v)) * 0.22)));
+      const f = partie.moi.f, e = partie.moi.adv, bl = partie.type === 'balle';
+      if (partie.phase === 'jeu' && !partie.essai) son.ambiance((bl ? Math.max(...partie.manches) >= partie.cible - 5 : f.vies === 1 && e.v === 1) ? 'final' : 'combat'); son.tension(Math.min(1, Math.max(f.pct, e.p) / 130 + (partie.type === 'balle' ? (Math.max(...partie.manches) / partie.cible) * 0.5 : (partie.cible - Math.min(f.vies, e.v)) * 0.22)));
       const inter = partie.phase === 'compte' && partie.t < 0.05; if (!inter) rendu.image(partie, partie.pause ? 0 : dt, partie.pause || partie.phase !== 'jeu');
     }
   }

@@ -14,16 +14,25 @@ export class Partie {
     this.arbitre = mode !== 'invite';
     this.manches = [0, 0]; // points marqués à la balle, ou éjections infligées
     this.phase = 'attente'; this.t = 0; this.reste = 0; this.pause = false; this.num = 0; this.latence = 0;
+    this.bilan = { duree: 0, lances: 0, touches: 0, echange: 0, frappes: 0 };
   }
   demarre() { if (this.arbitre) this.compte(Math.random() < 0.5 ? 0 : 1); }
   // b : le joueur chez qui la balle démarre (celui qui vient d'encaisser)
   compte(b) { this.annonce({ ph: 'compte', m: this.manches, b }); }
+
+  // Chiffres de fin de partie. En mode balle, chaque point repart d'un terrain neuf : on cumule.
+  compteStats() {
+    const s = this.moi?.stats, b = this.bilan; if (!s || s.vu) return; s.vu = true;
+    b.duree += this.jeuT || 0; this.jeuT = 0; b.lances += s.lances; b.touches += s.touches; b.frappes += s.contres;
+    b.echange = Math.max(b.echange, this.type === 'balle' ? s.contres : s.echange);
+  }
 
   annonce(a) { if (this.mode === 'hote') this.reseau({ t: 'ph', ...a }); this.applique(a); }
 
   applique(a) {
     const autre = 1 - this.idx;
     if (a.m) this.manches = a.m;
+    if (a.ph === 'fin' || a.ph === 'compte') this.compteStats();
     this.phase = a.ph; this.t = 0;
     switch (a.ph) {
       case 'compte': this.cree(a.b); this.num++; this.dernierK = 4; break;
@@ -74,6 +83,7 @@ export class Partie {
       if (this.arbitre && this.t >= (relance ? 0.5 : 1.86)) this.annonce({ ph: 'jeu' });
     } else if (this.phase === 'entracte' && this.arbitre && this.t > 0.6) this.compte(this.perdant);
 
+    if (this.phase === 'jeu') this.jeuT = (this.jeuT || 0) + dt;
     if (this.phase === 'compte' || this.phase === 'jeu') {
       this.reste += dt;
       while (this.reste >= PAS) { this.reste -= PAS; this.pas(PAS); }

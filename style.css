@@ -55,6 +55,18 @@ button { border: 0; background: none; cursor: pointer; touch-action: manipulatio
 
 /* choix du perso */
 .grande { display: block; width: 100%; height: 190px; }
+/* couleurs à débloquer, à droite du kaiju */
+.apercu { position: relative; }
+#teintes { position: absolute; right: 0; top: 0; display: grid; gap: 2px; }
+#teintes button { width: 44px; height: 40px; min-height: 0; padding: 0; display: grid; place-items: center; position: relative; }
+#teintes button::before { content: ''; width: 24px; height: 24px; background: var(--t); }
+#teintes button[aria-checked=true]::before { box-shadow: 0 0 0 3px var(--sol), 0 0 0 5px var(--papier); }
+#teintes button:disabled { cursor: default; }
+#teintes button:disabled::before { opacity: .3; }
+#teintes span { position: absolute; font-size: 12px; font-weight: 700; }
+.medaille { position: absolute; right: 0; top: 0; min-width: 20px; height: 20px; display: grid; place-items: center; font: 750 13px/1 var(--texte); color: var(--sol); }
+.medaille:empty { display: none; }
+.medaille[data-rang=bronze] { background: #d99a6c; } .medaille[data-rang=argent] { background: #cfd6e0; } .medaille[data-rang=or] { background: #ffd84a; }
 #choix .nom { --h: 30px; color: var(--vif); display: grid; justify-items: center; }
 .role { margin: 10px 0 18px; text-align: center; font-weight: 700; font-size: 18px; }
 .coups { display: grid; grid-template-columns: auto 1fr; gap: 8px 16px; font-size: 16px; }
@@ -118,6 +130,10 @@ button { border: 0; background: none; cursor: pointer; touch-action: manipulatio
 #pause i { width: 5px; height: 17px; background: var(--encre); }
 #decompte { position: absolute; inset: 24% 0 34%; display: grid; place-items: center; pointer-events: none; --h: 34vw; color: #fff; }
 #decompte .glyphe { max-height: 150px; max-width: 62vw; animation: top .6s cubic-bezier(.1, .9, .2, 1) both; }
+#decompte p { position: absolute; bottom: 0; font-size: 16px; font-weight: 700; text-align: center; }
+/* le mot du départ s'affiche chez l'adversaire : mon terrain reste dégagé */
+#decompte.loin { inset: 0 0 auto; height: var(--fen); color: var(--encre); }
+#decompte.loin .glyphe { max-height: 46%; }
 @keyframes top { from { transform: scale(2.4); opacity: 0; } 30% { opacity: 1; transform: scale(1); } 80% { opacity: 1; } to { opacity: 0; transform: scale(.9); } }
 #panneau { position: absolute; inset: 0; margin: auto; max-width: 480px; display: flex; flex-direction: column; gap: 12px; padding: calc(20px + var(--hh)) 18px calc(18px + var(--hb)); justify-content: center; background: color-mix(in srgb, var(--sol) 88%, transparent); animation: monte .28s cubic-bezier(.2, .9, .3, 1); }
 @keyframes monte { from { transform: translateY(40px); opacity: 0; } }
@@ -131,6 +147,10 @@ button { border: 0; background: none; cursor: pointer; touch-action: manipulatio
 #panneau .score { display: flex; gap: 14px; align-items: center; justify-content: center; --h: 60px; }
 #panneau .score > :last-child { color: var(--vif2); }
 #panneau .score > :first-child { color: var(--vif); }
+#panneau .prime { text-align: center; font-weight: 700; }
+.chiffres { display: grid; grid-template-columns: 1fr auto minmax(6.5em, auto); gap: 4px 14px; font-size: 15px; margin: 2px 0 8px; }
+.chiffres dd { margin: 0; text-align: right; font-weight: 700; font-variant-numeric: tabular-nums; }
+.chiffres dd + dd { font-weight: 400; opacity: .8; } .chiffres b { color: var(--vif); }
 #tourne { display: none; position: fixed; inset: 0; place-items: center; background: var(--encre); font-size: 20px; z-index: 9; }
 @media (orientation: landscape) and (max-height: 480px) and (pointer: coarse) { #tourne { display: grid; } }
 @media (max-height: 640px) { .grande { height: 120px; } .tuile { aspect-ratio: 1.45; } }

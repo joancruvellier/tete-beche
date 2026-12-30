@@ -2,7 +2,7 @@
 // Ce qu'on voit d'un tir est exactement ce qui touche, et seul le noyau d'un kaiju est touchable.
 // Un code à retenir : ce qui est blanc est lourd, et casse un contre.
 import { W, H, FEN, TRANSIT, RAYON, ECH, NOYAU, CONTRE, SEUIL_LOURD, POINTS, CENTRE, RB, FRAPPE, clamp, lerp, hasard, replie } from './const.js';
-import { PERSOS, SOL, calibre, ecarts, angles } from './persos.js';
+import { SOL, vifDe, calibre, ecarts, angles } from './persos.js';
 import { ecris, largeur } from './glyphes.js';
 import { figure, grains } from './figures.js';
 import { S, charge as sonCharge } from './son.js';
@@ -12,7 +12,9 @@ const TAU = Math.PI * 2, BLANC = '#ffffff', LOIN = 0.85; // LOIN : un kaiju dans
 const hex = (c) => [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16));
 const mix = (a, b, t) => { const x = hex(a), y = hex(b); return `#${x.map((v, i) => Math.round(lerp(v, y[i], t)).toString(16).padStart(2, '0')).join('')}`; };
 const rgba = (c, a) => { const [r, g, b] = hex(c); return `rgba(${r},${g},${b},${a})`; };
-export const vibre = (m) => { if (reglages.vibre && navigator.vibrate) navigator.vibrate(m); };
+export const VIBRE = !!navigator.vibrate; // jamais sur iPhone : l'image et le son frappent alors plus fort
+export const vibre = (m) => { if (reglages.vibre && VIBRE) navigator.vibrate(m); };
+const proche = (a, b) => { const x = hex(a), y = hex(b); return Math.hypot(x[0] - y[0], x[1] - y[1], x[2] - y[2]) < 70; };
 
 export class Rendu {
   constructor(canvas) { this.cv = canvas; this.c = canvas.getContext('2d', { alpha: false }); this.t = 0; this.raz(); addEventListener('resize', () => this.taille()); }
@@ -23,9 +25,9 @@ export class Rendu {
     this.impact = 0; this.zoom = 1; this.zx = W / 2; this.zy = H / 2; this.sq = 0; this.recul = 0; this.mal = 0; this.dash = 0; this.bosse = 0;
     this.pctVu = 0; this.pctBosse = 0; this.advPct = 0; this.advBosse = 0; this.advMal = 0; this.advTir = 0; this.av = null; this.ab = null;
   }
-  couleurs(moi, adv) {
-    this.pm = moi; this.pa = adv; this.cm = PERSOS[moi].vif;
-    this.ca = moi === adv ? '#b9bfcc' : PERSOS[adv].vif; // même perso des deux côtés : l'autre passe en gris
+  couleurs(moi, adv, tm = 0, ta = 0) {
+    this.pm = moi; this.pa = adv; this.cm = vifDe(moi, tm); const c = vifDe(adv, ta);
+    this.ca = moi === adv || proche(this.cm, c) ? '#b9bfcc' : c; // même couleur des deux côtés : l'autre passe en gris
   }
   taille() {
     const d = Math.min(3, devicePixelRatio || 1), w = this.cv.clientWidth, h = this.cv.clientHeight; if (!w || !h) return;
@@ -63,7 +65,8 @@ export class Rendu {
       case 'touche': {
         const k = clamp(fx.dmg / 24, 0.12, 1);
         this.impact = fx.lourd ? 0.075 : 0.035; this.mal = 0.2 + k * 0.3; this.sq = 1; this.pctBosse = 1;
-        this.secoue(0.22 + k * 0.62, (fx.vx || 0) * 0.012, 6 + k * 20); this.eclair(this.ca, 0.24 + k * 0.6);
+        if (!VIBRE) { this.anneau(x, y, 12, 40 + k * 60, 0.22, BLANC, 3 + k * 5); S.choc(k); }
+        this.secoue((0.22 + k * 0.62) * (VIBRE ? 1 : 1.2), (fx.vx || 0) * 0.012, 6 + k * 20); this.eclair(this.ca, 0.24 + k * 0.6);
         this.gerbe(x, y, 7 + k * 14, this.ca, { v: 300 + k * 380, r: 3.5 + k * 2 });
         S.touche(fx.dmg, fx.lourd); vibre(fx.lourd ? [55, 20, 40] : 14 + k * 40);
         if (fx.fatal) { S.fatal(); this.eclair(BLANC, 0.95); this.zoomFatal = true; this.secoue(0.6); vibre([90, 30, 140]); }
@@ -200,6 +203,11 @@ export class Rendu {
     if (!this.balle) this.pastilles(c, f.vies, P.cible, 20, H - 21, 6, 19, this.cm, mix(SOL, this.cm, 0.4));
 
     for (const w of this.murs) { const q = 1 - w.t / 0.2; c.fillStyle = w.c; if (w.h) c.fillRect(w.x - 24 * q, 0, 48 * q, 5); else c.fillRect(w.x < 9 ? 0 : W - 6, w.y - 34 * q, 6, 68 * q); }
+    // un tir met un instant à passer d'un écran à l'autre : sa marque annonce où il entre
+    for (const a of m.arrivees) {
+      const p = a.p.k === 'balle' ? { x: a.p.b.x, r: RB } : a.p, q = 1 - clamp(a.d / TRANSIT, 0, 1), l = Math.max(9, p.r + (p.k === 'barre' ? p.l : 0));
+      c.fillStyle = p.lourd || a.p.k === 'balle' ? BLANC : this.ca; c.beginPath(); c.moveTo(p.x - l, 0); c.lineTo(p.x + l, 0); c.lineTo(p.x, 7 + 13 * q); c.closePath(); c.fill();
+    }
     this.visee(c, m);
     for (const p of m.projs) this.tir(c, p, p.lourd ? BLANC : p.mien ? this.cm : this.ca);
     this.perso(c, m, eclair);
@@ -234,7 +242,7 @@ export class Rendu {
   perso(c, m, eclair) {
     const f = m.f; if (f.mort > 0 || f.vies <= 0) return;
     const n = m.chargeN, lourd = n > SEUIL_LOURD, clignote = f.inv > 0 && f.esq <= 0 && Math.sin(this.t * 34) > 0.3;
-    const coul = eclair ? SOL : clignote || this.mal > 0.12 ? BLANC : this.cm;
+    const coul = eclair ? SOL : clignote || this.mal > 0.12 ? BLANC : f.lent > 0 ? mix(this.cm, SOL, 0.4) : this.cm; // terni : ralenti par un tir
     let { x, y } = f; const v = Math.hypot(f.kx, f.ky);
     if (m.gel > 0 && this.mal > 0) x += Math.sin(this.t * 120) * 4;
     // copies nettes derrière lui quand il vole ou esquive
